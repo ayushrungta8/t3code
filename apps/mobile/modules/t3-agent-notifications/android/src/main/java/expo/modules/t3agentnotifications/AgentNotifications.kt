@@ -18,11 +18,17 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONException
 
 class AgentMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     if (remoteMessage.data["t3_kind"] == "agent_activity") {
-      AgentNotifications.receive(this, remoteMessage.data)
+      AgentNotifications.receive(
+        this,
+        remoteMessage.data,
+        syncCompleted = remoteMessage.priority == RemoteMessage.PRIORITY_HIGH
+      )
     } else {
       super.onMessageReceived(remoteMessage)
     }
@@ -118,7 +124,7 @@ object AgentNotifications {
   }
 
   @Synchronized
-  fun receive(context: Context, data: Map<String, String>) {
+  fun receive(context: Context, data: Map<String, String>, syncCompleted: Boolean = false) {
     val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
     val updatedAt = data["updated_at"]?.toLongOrNull() ?: return
     val deviceId = prefs.getString("deviceId", null)
@@ -132,8 +138,34 @@ object AgentNotifications {
       channels(context)
       val scheme = prefs.getString("scheme", "t3code") ?: "t3code"
       val alerted = showAlert(context, prefs, scheme, data)
+      if (alerted && syncCompleted) {
+        for (path in completedAlertPaths(data)) BackgroundThreadSyncService.start(context, path)
+      }
       updateActivity(context, prefs, data, updatedAt, alerted)
     }
+  }
+
+  private fun completedAlertPaths(data: Map<String, String>): Set<String> {
+    val paths = mutableSetOf<String>()
+    val direct = data["alert_path"]
+    if (data["alert_thread_phase"] == "completed" && direct?.startsWith("/threads/") == true) {
+      paths.add(direct)
+    }
+    val rows = try {
+      data["activity_threads"]?.let(::JSONArray)
+    } catch (_: JSONException) {
+      null
+    }
+    if (rows != null) {
+      for (index in 0 until minOf(rows.length(), 5)) {
+        val row = rows.optJSONArray(index) ?: continue
+        val path = row.optString(0)
+        if (row.optString(1) == "completed" && row.optInt(4) == 1 && path.startsWith("/threads/")) {
+          paths.add(path)
+        }
+      }
+    }
+    return paths
   }
 
   // The relay sends this hash instead of the account id, which FCM would see.

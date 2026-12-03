@@ -102,3 +102,9 @@ export function layerWithOptions(options: RpcSession.RpcSessionOptions) {
 }
 
 export const layer = layerWithOptions({});
+
+// Resolve a saved route for an HTTP operation without starting connection supervisors.
+export const layerHttpResolver = ConnectionResolver.layer.pipe(
+  Layer.provideMerge(RemoteEnvironmentAuthorization.layer),
+);
+export { ConnectionResolver } from "./resolver.ts";
