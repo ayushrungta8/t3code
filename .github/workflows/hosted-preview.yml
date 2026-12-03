@@ -1,0 +1,80 @@
+name: Hosted preview build
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch, tag, or commit to build
+        default: main
+        type: string
+      platform:
+        description: Artifact to build
+        type: choice
+        options: [android, macos, both]
+        default: android
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: inputs.platform != 'macos'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          run-install: false
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: vp install --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+      - name: Build Android Preview
+        working-directory: apps/mobile
+        env:
+          APP_VARIANT: preview
+          EXPO_NO_GIT_STATUS: '1'
+          NODE_OPTIONS: --max-old-space-size=4096
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+        run: |
+          pnpm exec expo prebuild --clean --platform android
+          cd android
+          ./gradlew --no-daemon --max-workers=2 :app:assembleRelease
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: t3code-android-preview-${{ github.run_attempt }}
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+  macos:
+    if: inputs.platform != 'android'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          run-install: false
+      - run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - name: Build Apple Silicon DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          T3CODE_DESKTOP_OUTPUT_DIR: ${{ runner.temp }}/desktop-preview
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm dist:desktop:dmg:arm64
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: t3code-macos-preview-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/desktop-preview/*.dmg
+          if-no-files-found: error
+          retention-days: 14
