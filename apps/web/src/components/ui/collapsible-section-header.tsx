@@ -13,12 +13,14 @@ export function CollapsibleSectionHeader({
   expanded,
   tone = "muted",
   variant = "default",
+  leading,
   accessory,
   ...buttonProps
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded?: boolean | undefined;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  variant?: "default" | "panel" | "sidebar";
+  leading?: ReactNode;
   accessory?: ReactNode;
 }) {
   const className = cn(
@@ -28,9 +30,17 @@ export function CollapsibleSectionHeader({
       : "select-none",
     variant === "panel" ? "ps-2 pe-2.5" : "px-2",
     tones[tone].label,
+    variant === "sidebar" && [
+      "font-semibold",
+      expanded !== undefined && "hover:bg-sidebar-foreground/10",
+      tone === "accent"
+        ? cn("bg-primary/10", expanded !== undefined && "hover:bg-primary/15")
+        : "text-sidebar-foreground",
+    ],
   );
   const content = (
     <>
+      {leading}
       <span className="min-w-0 truncate">{children}</span>
       <span
         aria-hidden
