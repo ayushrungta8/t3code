@@ -2656,6 +2656,68 @@ code {
   }
 }
 
+/* Keep the section surfaces on the sortable siblings so drag and row-offset
+   measurements can still use the flat list. */
+.sidebar-thread-sections:not([data-sidebar-dragging]) {
+  & > :is([data-sidebar-section-heading], [data-sidebar-section-content]) {
+    --section-tint: var(--sidebar-foreground);
+    --section-fill: color-mix(in srgb, var(--section-tint) 8%, transparent);
+  }
+
+  & > :is([data-sidebar-section-heading="pinned"], [data-sidebar-section-content="pinned"]) {
+    --section-tint: var(--color-violet-500);
+  }
+
+  & > :is([data-sidebar-section-heading="working"], [data-sidebar-section-content="working"]) {
+    --section-tint: var(--color-blue-500);
+  }
+
+  & > :is([data-sidebar-section-heading="snoozed"], [data-sidebar-section-content="snoozed"]) {
+    --section-tint: var(--color-amber-500);
+  }
+
+  & > :is([data-sidebar-section-heading="settled"], [data-sidebar-section-content="settled"]) {
+    --section-tint: var(--color-emerald-500);
+  }
+
+  & > [data-sidebar-section-heading] {
+    margin-inline: 0;
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--section-tint) 16%, transparent);
+  }
+
+  &
+    > [data-sidebar-section-heading]:has(
+      + [data-sidebar-section-content],
+      + [data-testid$="-placeholder"] + [data-sidebar-section-content]
+    ) {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  &
+    > [data-sidebar-section-heading]:not(
+      :has(
+        + [data-sidebar-section-content],
+        + [data-testid$="-placeholder"] + [data-sidebar-section-content]
+      )
+    ),
+  & > [data-sidebar-section-content]:not(:has(+ [data-sidebar-section-content])) {
+    &:has(~ [data-sidebar-section-heading]) {
+      margin-block-end: 7px;
+    }
+  }
+
+  & > [data-sidebar-section-content] {
+    background-color: var(--section-fill);
+  }
+
+  & > [data-sidebar-section-content]:not(:has(+ [data-sidebar-section-content])) {
+    border-end-start-radius: var(--radius-md);
+    border-end-end-radius: var(--radius-md);
+  }
+}
+
 /* Let the sortable rows open label clearance before painting the dividers.
    This runs once per pickup; rows retain dnd-kit's normal 200ms transitions. */
 .sidebar-drag-boundary-label {
