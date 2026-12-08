@@ -1,6 +1,7 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { ActivityIcon, AlarmClockIcon, CircleCheckIcon, InboxIcon, PinIcon } from "lucide-react";
 import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
 import {
@@ -16,6 +17,7 @@ function SortableSidebarMarker(props: {
   children?: ReactNode;
   revealOverflow?: boolean;
   "data-testid"?: string;
+  sectionHeading?: string | undefined;
 }) {
   const { node, setNodeRef, transform, transition } = useSortable({
     id: sidebarMarkerId(props.marker),
@@ -33,6 +35,7 @@ function SortableSidebarMarker(props: {
       ref={setNodeRef}
       data-thread-selection-safe
       data-testid={props["data-testid"]}
+      data-sidebar-section-heading={props.sectionHeading}
       className={cn("list-none", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -78,21 +81,32 @@ export function SidebarSectionPlaceholder(props: {
 export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
   label: string;
-  visible: boolean;
+  count: number;
+  showWhenEmpty?: boolean;
+  toggle: SidebarSectionToggleProps["toggle"];
+  dragging: boolean;
   isDropTarget: boolean;
 }) {
+  const section = props.marker === "pinned-header" ? "pinned" : "active";
+  const showHeading = (props.count > 0 || props.showWhenEmpty) && !props.dragging;
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="pointer-events-none relative mx-0.5 -mb-px h-0"
+      sectionHeading={showHeading ? section : undefined}
+      className={cn(
+        "relative mx-0.5",
+        showHeading ? "h-8 shrink-0" : "pointer-events-none -mb-px h-0",
+      )}
     >
-      {props.visible ? (
+      {showHeading ? (
+        <SidebarSectionToggle section={section} {...props} />
+      ) : props.dragging ? (
         <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
           <span
             className={cn(
-              "shrink-0 text-xs font-medium",
-              props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
+              "min-w-0 truncate text-xs font-semibold",
+              props.isDropTarget ? "text-primary" : "text-sidebar-foreground",
             )}
           >
             {props.label}
@@ -110,10 +124,17 @@ export function SidebarDragBoundary(props: {
   );
 }
 
+const shelfIcons = {
+  pinned: PinIcon,
+  active: InboxIcon,
+  working: ActivityIcon,
+  snoozed: AlarmClockIcon,
+  settled: CircleCheckIcon,
+};
+
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
-  /** A muted trailing count. */
   count: number;
   className?: string;
   dragging?: boolean;
@@ -130,18 +151,37 @@ export function SidebarSectionHeader(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
+      sectionHeading={shelf}
       className={cn("relative mx-0.5 h-8", props.className)}
     >
-      <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
-      >
-        {props.label}
-      </CollapsibleSectionHeader>
+      <SidebarSectionToggle section={shelf} {...props} />
     </SortableSidebarMarker>
+  );
+}
+
+type SidebarSectionToggleProps = {
+  section: keyof typeof shelfIcons;
+  label: string;
+  count: number;
+  dragging?: boolean;
+  isDropTarget?: boolean;
+  toggle: { expanded: boolean; onToggle: () => void };
+};
+
+function SidebarSectionToggle(props: SidebarSectionToggleProps) {
+  const Icon = shelfIcons[props.section];
+  return (
+    <CollapsibleSectionHeader
+      data-sidebar-row={`shelf:${props.section}`}
+      onClick={props.toggle.onToggle}
+      expanded={props.toggle.expanded}
+      variant="sidebar"
+      tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
+      data-testid={`sidebar-${props.section}-shelf-toggle`}
+      leading={<Icon aria-hidden className="size-3.5 shrink-0" />}
+      accessory={<span className="tabular-nums">{props.count}</span>}
+    >
+      {props.label}
+    </CollapsibleSectionHeader>
   );
 }
