@@ -249,6 +249,7 @@ export function SidebarThreadGroup(props: {
   return (
     <li
       ref={setNodeRef}
+      data-sidebar-section-content={section}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
@@ -280,9 +281,7 @@ export function SidebarThreadGroup(props: {
       <button
         type="button"
         data-sidebar-row={id}
-        data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
-        }
+        data-sidebar-parent={`shelf:${section}`}
         aria-expanded={!collapsed}
         onClick={props.onToggle}
         className={cn(
