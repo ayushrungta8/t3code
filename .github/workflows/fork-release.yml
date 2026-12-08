@@ -1,0 +1,82 @@
+name: Package T3 Code fork release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full fork commit SHA
+        required: true
+        type: string
+      release_version:
+        description: Upstream SemVer plus fork revision
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Verify source and version
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-fork\.[1-9][0-9]*$ ]]
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          run-install: false
+      - run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - name: Build and verify Apple Silicon installer
+        env:
+          T3CODE_DESKTOP_VERSION: ${{ inputs.release_version }}
+          T3CODE_DESKTOP_OUTPUT_DIR: ${{ runner.temp }}/desktop-release
+          T3CODE_DESKTOP_UPDATE_REPOSITORY: ayushrungta8/t3code
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          NODE_OPTIONS: --max-old-space-size=4096
+        shell: bash
+        run: |
+          set -euo pipefail
+          vp exec node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64
+          cd "$T3CODE_DESKTOP_OUTPUT_DIR"
+          dmg="T3-Code-${T3CODE_DESKTOP_VERSION}-arm64.dmg"
+          built_apps=(mac-arm64/*.app)
+          test "${#built_apps[@]}" = 1
+          test -d "${built_apps[0]}"
+          codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime "${built_apps[0]}"
+          ln -s /Applications mac-arm64/Applications
+          hdiutil create -volname "T3 Code Fork" -srcfolder mac-arm64 -format UDZO "$dmg"
+          mountpoint="$(mktemp -d)"
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          apps=("$mountpoint"/*.app)
+          test "${#apps[@]}" = 1
+          info="${apps[0]}/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$info")" = com.t3tools.t3code
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$info")" = "$T3CODE_DESKTOP_VERSION"
+          codesign --verify --deep --strict "${apps[0]}"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$info")"
+          lipo -archs "${apps[0]}/Contents/MacOS/$executable" | grep -x arm64
+          git -C "$GITHUB_WORKSPACE" rev-parse HEAD > SOURCE_COMMIT
+          shasum -a 256 "$dmg" SOURCE_COMMIT > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: t3code-${{ inputs.release_version }}-${{ inputs.source_sha }}
+          path: |
+            ${{ runner.temp }}/desktop-release/*.dmg
+            ${{ runner.temp }}/desktop-release/SOURCE_COMMIT
+            ${{ runner.temp }}/desktop-release/SHA256SUMS.txt
+          if-no-files-found: error
