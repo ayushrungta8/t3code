@@ -36,6 +36,7 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
+import { isSidebarDmgBuild } from "../electron/SidebarDmgUpdater.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
@@ -482,10 +483,17 @@ export const make = Effect.gen(function* () {
           )
       : false;
 
+  const sidebarDmgFeed =
+    !mockUpdates &&
+    policy.feedUrl === undefined &&
+    isSidebarDmgBuild(environment.platform, environment.processArch, environment.appVersion);
   const hasUpdateFeedConfig = Ref.get(appUpdateYmlConfigRef).pipe(
     Effect.map(
       (appUpdateYmlConfig) =>
-        Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+        Option.isSome(appUpdateYmlConfig) ||
+        mockUpdates ||
+        sidebarDmgFeed ||
+        policy.feedUrl !== undefined,
     ),
   );
 
@@ -508,7 +516,7 @@ export const make = Effect.gen(function* () {
   // Without nightly, an install on that channel stays put until its user picks stable: moving it
   // silently would be a downgrade nobody asked for, and checking nightly would break the policy.
   const channelBlockedReason = (channel: DesktopUpdateChannel): Option.Option<string> =>
-    channel === "nightly" && !policy.allowNightly
+    channel === "nightly" && (!policy.allowNightly || sidebarDmgFeed)
       ? Option.some(
           `${policy.message ?? "Nightly updates are turned off on this machine."} Switch to the stable channel to keep getting updates.`,
         )
@@ -1196,7 +1204,9 @@ export const make = Effect.gen(function* () {
           const checkedAt = yield* currentIsoTimestamp;
           const { releaseNotes, omittedReleaseCount } = normalizeDesktopUpdateReleaseNotes(
             // A mirror's notes come from the offered version's own manifest, not a GitHub feed entry.
-            policy.feedUrl !== undefined ? info.releaseNotes : releaseNotesOfOfferedVersion(info),
+            policy.feedUrl !== undefined || sidebarDmgFeed
+              ? info.releaseNotes
+              : releaseNotesOfOfferedVersion(info),
             info.version,
             state.channel,
             info.releaseDate,
