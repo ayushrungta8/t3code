@@ -42,6 +42,7 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
+import { isSidebarDmgBuild } from "../electron/SidebarDmgUpdater.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m, onLocaleChange } from "../i18n/messages.ts";
 import * as IpcChannels from "../ipc/channels.ts";
@@ -513,6 +514,10 @@ export const make = Effect.gen(function* () {
     appUpdateYmlConfig,
     (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
   );
+  const sidebarDmgFeed =
+    !mockUpdates &&
+    policy.feedUrl === undefined &&
+    isSidebarDmgBuild(environment.platform, environment.processArch, environment.appVersion);
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
   const manualInstall =
@@ -542,7 +547,10 @@ export const make = Effect.gen(function* () {
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
         hasUpdateFeedConfig:
-          Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+          Option.isSome(appUpdateYmlConfig) ||
+          mockUpdates ||
+          sidebarDmgFeed ||
+          policy.feedUrl !== undefined,
       }),
     );
   });
@@ -550,7 +558,7 @@ export const make = Effect.gen(function* () {
   // Without nightly, an install on that channel stays put until its user picks stable: moving it
   // silently would be a downgrade nobody asked for, and checking nightly would break the policy.
   const channelBlockedReason = (channel: DesktopUpdateChannel): Option.Option<string> =>
-    channel === "nightly" && !policy.allowNightly
+    channel === "nightly" && (!policy.allowNightly || sidebarDmgFeed)
       ? Option.some(
           `${policy.message ?? "Nightly updates are turned off on this machine."} Switch to the stable channel to keep getting updates.`,
         )
@@ -1391,7 +1399,9 @@ export const make = Effect.gen(function* () {
           }
           const { releaseNotes, omittedReleaseCount } = normalizeDesktopUpdateReleaseNotes(
             // A mirror's notes come from the offered version's own manifest, not a GitHub feed entry.
-            policy.feedUrl !== undefined ? info.releaseNotes : releaseNotesOfOfferedVersion(info),
+            policy.feedUrl !== undefined || sidebarDmgFeed
+              ? info.releaseNotes
+              : releaseNotesOfOfferedVersion(info),
             info.version,
             state.channel,
             info.releaseDate,
