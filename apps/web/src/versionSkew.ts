@@ -42,6 +42,11 @@ function normalizeVersion(version: string | null | undefined): string | null {
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
 
+// Fork releases contain a Mac app only; standalone servers use the upstream CLI version.
+export function upstreamServerVersion(version: string): string {
+  return version.replace(/^(\d+\.\d+\.\d+)-fork\.\d+$/, "$1");
+}
+
 function versionCore(version: string): string {
   return version.replace(/[-+].*$/, "");
 }
@@ -74,7 +79,7 @@ export function resolveVersionMismatch(
   }
 
   return {
-    clientVersion: normalizedClientVersion,
+    clientVersion: upstreamServerVersion(normalizedClientVersion),
     serverVersion: normalizedServerVersion,
     hint: resolve(
       msg("Version mismatch. Try syncing the client and server to the same T3 Code version."),

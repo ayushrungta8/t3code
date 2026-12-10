@@ -42,6 +42,12 @@ describe("versionSkew", () => {
     });
   });
 
+  it("offers the upstream CLI version for a fork desktop build", () => {
+    branding.APP_VERSION = "0.1.15-fork.1";
+    expect(resolveVersionMismatch("0.1.13")?.clientVersion).toBe("0.1.15");
+    expect(resolveVersionMismatch("0.1.15")).toBeNull();
+  });
+
   it("does not warn when the server is ahead of the client", () => {
     expect(resolveVersionMismatch("0.0.35")).toBeNull();
     expect(resolveVersionMismatch("9.9.9")).toBeNull();
