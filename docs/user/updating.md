@@ -10,6 +10,8 @@ Click the **Update** button at the bottom of the sidebar (web or desktop) to upd
 - Confirmation dialogs show which machines are skipped (offline or manual-only) and how many active threads will pause/resume.
 - Choose **Later** on the desktop restart countdown to restart when ready.
 
+Apple Silicon Sidebar builds with the fork updater get the app update from [Sidebar releases](https://github.com/ayushrungta8/t3code/releases). Install the first build with this updater from its DMG, then use **Update** with the app installed in a location your macOS account can write to.
+
 ## Switch between Stable and Nightly
 
 In the desktop app, change **Settings → About → Update track** to switch connected machines together.
