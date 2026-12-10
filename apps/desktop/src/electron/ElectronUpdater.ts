@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Runs the same shell command electron-updater would, without blocking.
 import * as NodeChildProcess from "node:child_process";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -10,6 +11,8 @@ import * as Scope from "effect/Scope";
 
 import * as Electron from "electron";
 import { AppImageUpdater, autoUpdater, DebUpdater, MacUpdater } from "electron-updater";
+
+import { isSidebarDmgBuild, SidebarDmgUpdater } from "./SidebarDmgUpdater.ts";
 
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;
@@ -274,97 +277,157 @@ const prepareInstall = (() => {
   );
 })();
 
-/** @public */
-export const make = ElectronUpdater.of({
-  setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
-    return Effect.suspend(() => {
-      autoUpdater.setFeedURL(options);
-      return Effect.void;
-    });
-  }),
-  setAutoDownload: Effect.fn("ElectronUpdater.setAutoDownload")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.autoDownload = value;
-      return Effect.void;
-    });
-  }),
-  setAutoInstallOnAppQuit: Effect.fn("ElectronUpdater.setAutoInstallOnAppQuit")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.autoInstallOnAppQuit = value;
-      return Effect.void;
-    });
-  }),
-  setChannel: Effect.fn("ElectronUpdater.setChannel")(function (channel) {
-    return Effect.suspend(() => {
-      autoUpdater.channel = channel;
-      return Effect.void;
-    });
-  }),
-  setAllowPrerelease: Effect.fn("ElectronUpdater.setAllowPrerelease")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.allowPrerelease = value;
-      return Effect.void;
-    });
-  }),
-  allowDowngrade: Effect.sync(() => autoUpdater.allowDowngrade),
-  setAllowDowngrade: Effect.fn("ElectronUpdater.setAllowDowngrade")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.allowDowngrade = value;
-      return Effect.void;
-    });
-  }),
-  setFullChangelog: Effect.fn("ElectronUpdater.setFullChangelog")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.fullChangelog = value;
-      return Effect.void;
-    });
-  }),
-  setDisableDifferentialDownload: Effect.fn("ElectronUpdater.setDisableDifferentialDownload")(
-    function (value) {
+const make = Effect.gen(function* () {
+  const platform = yield* HostProcess.Platform;
+  const arch = yield* HostProcess.Architecture;
+  const version = Electron.app?.isPackaged ? Electron.app.getVersion() : "";
+  let sidebarUpdater = isSidebarDmgBuild(platform, arch, version)
+    ? new SidebarDmgUpdater(version)
+    : undefined;
+
+  return ElectronUpdater.of({
+    setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
       return Effect.suspend(() => {
-        autoUpdater.disableDifferentialDownload = value;
+        sidebarUpdater = undefined;
+        autoUpdater.setFeedURL(options);
         return Effect.void;
       });
-    },
-  ),
-  checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function (manualInstall) {
-    const channel = autoUpdater.channel;
-    return Effect.tryPromise({
-      try: () => {
-        if (!manualInstall || !(autoUpdater instanceof AppImageUpdater))
-          return autoUpdater.checkForUpdates();
-        // AppImageUpdater skips even metadata without APPIMAGE. The activation check is
-        // synchronous. Packaged apps still read resources/app-update.yml.
-        const previous = autoUpdater.forceDevUpdateConfig;
-        try {
-          autoUpdater.forceDevUpdateConfig = true;
-          return autoUpdater.checkForUpdates();
-        } finally {
-          autoUpdater.forceDevUpdateConfig = previous;
-        }
+    }),
+    setAutoDownload: Effect.fn("ElectronUpdater.setAutoDownload")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.autoDownload = value;
+        return Effect.void;
+      });
+    }),
+    setAutoInstallOnAppQuit: Effect.fn("ElectronUpdater.setAutoInstallOnAppQuit")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.autoInstallOnAppQuit = value;
+        return Effect.void;
+      });
+    }),
+    setChannel: Effect.fn("ElectronUpdater.setChannel")(function (channel) {
+      return Effect.suspend(() => {
+        if (sidebarUpdater) sidebarUpdater.channel = channel;
+        else autoUpdater.channel = channel;
+        return Effect.void;
+      });
+    }),
+    setAllowPrerelease: Effect.fn("ElectronUpdater.setAllowPrerelease")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.allowPrerelease = value;
+        return Effect.void;
+      });
+    }),
+    allowDowngrade: Effect.sync(() => autoUpdater.allowDowngrade),
+    setAllowDowngrade: Effect.fn("ElectronUpdater.setAllowDowngrade")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.allowDowngrade = value;
+        return Effect.void;
+      });
+    }),
+    setFullChangelog: Effect.fn("ElectronUpdater.setFullChangelog")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.fullChangelog = value;
+        return Effect.void;
+      });
+    }),
+    setDisableDifferentialDownload: Effect.fn("ElectronUpdater.setDisableDifferentialDownload")(
+      function (value) {
+        return Effect.suspend(() => {
+          autoUpdater.disableDifferentialDownload = value;
+          return Effect.void;
+        });
       },
-      catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
-    }).pipe(Effect.asVoid);
-  }),
-  downloadUpdate: Effect.suspend(() => {
-    const channel = autoUpdater.channel;
-    return Effect.tryPromise({
-      try: () => autoUpdater.downloadUpdate(),
-      catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
-    }).pipe(Effect.asVoid);
-  }),
-  prepareInstall: prepareInstall(),
-  quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
-    isSilent,
-    isForceRunAfter,
-  }) {
-    return Effect.suspend(() => {
-      const channel = autoUpdater.channel;
-      if (autoUpdater instanceof AppImageUpdater) relaunchWithoutInheritedDescriptors(autoUpdater);
-      if (autoUpdater instanceof DebUpdater) {
-        const updater = autoUpdater as unknown as DebUpdaterInternals;
+    ),
+    checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function (manualInstall) {
+      const channel = sidebarUpdater?.channel ?? autoUpdater.channel;
+      return Effect.tryPromise({
+        try: async () => {
+          if (sidebarUpdater) {
+            await sidebarUpdater.checkForUpdates();
+            return;
+          }
+          if (!manualInstall || !(autoUpdater instanceof AppImageUpdater)) {
+            await autoUpdater.checkForUpdates();
+            return;
+          }
+          // AppImageUpdater skips even metadata without APPIMAGE. The activation check is
+          // synchronous. Packaged apps still read resources/app-update.yml.
+          const previous = autoUpdater.forceDevUpdateConfig;
+          try {
+            autoUpdater.forceDevUpdateConfig = true;
+            await autoUpdater.checkForUpdates();
+          } finally {
+            autoUpdater.forceDevUpdateConfig = previous;
+          }
+        },
+        catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
+      }).pipe(Effect.asVoid);
+    }),
+    downloadUpdate: Effect.suspend(() => {
+      const channel = sidebarUpdater?.channel ?? autoUpdater.channel;
+      return Effect.tryPromise({
+        try: async () => {
+          if (sidebarUpdater) await sidebarUpdater.downloadUpdate();
+          else await autoUpdater.downloadUpdate();
+        },
+        catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
+      }).pipe(Effect.asVoid);
+    }),
+    prepareInstall: Effect.suspend(() => {
+      const forkUpdater = sidebarUpdater;
+      if (forkUpdater) {
         return Effect.tryPromise({
-          try: () => installDebInBackground(updater, isSilent, isForceRunAfter),
+          try: () => forkUpdater.prepareInstall(),
+          catch: (cause) =>
+            new ElectronUpdaterQuitAndInstallError({
+              channel: forkUpdater.channel,
+              isSilent: true,
+              isForceRunAfter: true,
+              cause,
+            }),
+        });
+      }
+      return prepareInstall();
+    }),
+    quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
+      isSilent,
+      isForceRunAfter,
+    }) {
+      return Effect.suspend(() => {
+        const forkUpdater = sidebarUpdater;
+        if (forkUpdater) {
+          return Effect.try({
+            try: () => {
+              Electron.app.quit();
+            },
+            catch: (cause) =>
+              new ElectronUpdaterQuitAndInstallError({
+                channel: forkUpdater.channel,
+                isSilent,
+                isForceRunAfter,
+                cause,
+              }),
+          });
+        }
+        const channel = autoUpdater.channel;
+        if (autoUpdater instanceof AppImageUpdater)
+          relaunchWithoutInheritedDescriptors(autoUpdater);
+        if (autoUpdater instanceof DebUpdater) {
+          const updater = autoUpdater as unknown as DebUpdaterInternals;
+          return Effect.tryPromise({
+            try: () => installDebInBackground(updater, isSilent, isForceRunAfter),
+            catch: (cause) =>
+              new ElectronUpdaterQuitAndInstallError({
+                channel,
+                isSilent,
+                isForceRunAfter,
+                cause,
+              }),
+          });
+        }
+        return Effect.try({
+          try: () => autoUpdater.quitAndInstall(isSilent, isForceRunAfter),
           catch: (cause) =>
             new ElectronUpdaterQuitAndInstallError({
               channel,
@@ -373,35 +436,25 @@ export const make = ElectronUpdater.of({
               cause,
             }),
         });
-      }
-      return Effect.try({
-        try: () => autoUpdater.quitAndInstall(isSilent, isForceRunAfter),
-        catch: (cause) =>
-          new ElectronUpdaterQuitAndInstallError({
-            channel,
-            isSilent,
-            isForceRunAfter,
-            cause,
-          }),
       });
-    });
-  }),
-  on: Effect.fn("ElectronUpdater.on")(function (eventName, listener) {
-    const eventTarget = autoUpdater as unknown as {
-      on: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
-      removeListener: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
-    };
-    const untypedListener = listener as unknown as (...args: Array<unknown>) => void;
-    return Effect.acquireRelease(
-      Effect.sync(() => {
-        eventTarget.on(eventName, untypedListener);
-      }),
-      () =>
+    }),
+    on: Effect.fn("ElectronUpdater.on")(function (eventName, listener) {
+      const eventTarget = (sidebarUpdater ?? autoUpdater) as unknown as {
+        on: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
+        removeListener: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
+      };
+      const untypedListener = listener as unknown as (...args: Array<unknown>) => void;
+      return Effect.acquireRelease(
         Effect.sync(() => {
-          eventTarget.removeListener(eventName, untypedListener);
+          eventTarget.on(eventName, untypedListener);
         }),
-    ).pipe(Effect.asVoid);
-  }),
+        () =>
+          Effect.sync(() => {
+            eventTarget.removeListener(eventName, untypedListener);
+          }),
+      ).pipe(Effect.asVoid);
+    }),
+  });
 });
 
-export const layer = Layer.succeed(ElectronUpdater, make);
+export const layer = Layer.effect(ElectronUpdater, make);
