@@ -17,7 +17,7 @@ const release = {
   prerelease: false,
   tag_name: "ayush-v" + version,
   body: "Changes in this release",
-  assets: [dmg, "SHA256SUMS.txt"].map((name) => ({
+  assets: [dmg, "SHA256SUMS.txt", "SHA256SUMS.txt.sig"].map((name) => ({
     name,
     state: "uploaded",
     browser_download_url: base + "/" + name,
@@ -28,7 +28,7 @@ const release = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Sidebar DMG updates", () => {
-  it("offers a newer stable release from the fork only with its Apple Silicon DMG and checksum", () => {
+  it("offers a newer stable release from the fork only with its signed Apple Silicon DMG manifest", () => {
     expect(readSidebarOffer(release, current)?.version).toBe(version);
     expect(readSidebarOffer(release, version)).toBeUndefined();
     expect(readSidebarOffer(release, "0.2.0-fork.1")).toBeUndefined();
@@ -41,29 +41,37 @@ describe("Sidebar DMG updates", () => {
     ).toBeUndefined();
   });
 
-  it.each([true, false])(
-    "only emits update-downloaded on a matching checksum (%s)",
-    async (valid) => {
-      const hash = valid
-        ? NodeCrypto.createHash("sha256").update(bytes).digest("hex")
-        : "0".repeat(64);
+  it.each(["verified", "wrong checksum", "wrong signature"])(
+    "accepts only an authentic, intact update (%s)",
+    async (result) => {
+      const { publicKey, privateKey } = NodeCrypto.generateKeyPairSync("ed25519");
+      const hash =
+        result !== "wrong checksum"
+          ? NodeCrypto.createHash("sha256").update(bytes).digest("hex")
+          : "0".repeat(64);
+      const manifest = hash + "  " + dmg + "\n";
+      const signature = NodeCrypto.sign(null, Buffer.from(manifest), privateKey);
+      if (result === "wrong signature") signature[0] = (signature[0] ?? 0) ^ 1;
       vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string) => {
           if (url === "https://api.github.com/repos/ayushrungta8/t3code/releases/latest") {
             return Response.json(release);
           }
-          if (url === base + "/SHA256SUMS.txt") return new Response(hash + "  " + dmg + "\n");
+          if (url === base + "/SHA256SUMS.txt") return new Response(manifest);
+          if (url === base + "/SHA256SUMS.txt.sig") return new Response(new Uint8Array(signature));
           if (url === base + "/" + dmg) return new Response(bytes);
           throw new Error("Unexpected URL: " + url);
         }),
       );
-      const updater = new SidebarDmgUpdater(current);
+      const updater = new SidebarDmgUpdater(current, publicKey);
       const downloaded = vi.fn<(info: { downloadedFile: string }) => void>();
       updater.on("update-downloaded", downloaded);
       await updater.checkForUpdates();
-      if (!valid) {
-        await expect(updater.downloadUpdate()).rejects.toThrow("published checksum");
+      if (result !== "verified") {
+        await expect(updater.downloadUpdate()).rejects.toThrow(
+          result === "wrong signature" ? "release signature" : "published checksum",
+        );
         expect(downloaded).not.toHaveBeenCalled();
         return;
       }
