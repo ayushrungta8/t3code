@@ -14,6 +14,11 @@ const repository = "ayushrungta8/t3code";
 const bundleId = "com.t3tools.t3code";
 const versionPattern = /^(\d+)\.(\d+)\.(\d+)-fork\.(\d+)$/;
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
+const updateKey = NodeCrypto.createPublicKey({
+  key: Buffer.from("MCowBQYDK2VwAyEAgj3CZ8QjFaIf44UaPUyKzSNFj997eQwQx/NUDgTZIo4=", "base64"),
+  format: "der",
+  type: "spki",
+});
 
 export function isSidebarDmgBuild(platform: NodeJS.Platform, arch: string, version: string) {
   return platform === "darwin" && arch === "arm64" && versionPattern.test(version);
@@ -65,7 +70,8 @@ export function readSidebarOffer(value: unknown, installed: string): Offer | und
     !installer ||
     !Number.isSafeInteger(installer.size) ||
     installer.size <= 0 ||
-    !findAsset("SHA256SUMS.txt")
+    !findAsset("SHA256SUMS.txt") ||
+    !findAsset("SHA256SUMS.txt.sig")
   )
     return;
 
@@ -84,14 +90,35 @@ async function fetchReleaseFile(url: string) {
   return response;
 }
 
-async function downloadDmg(offer: Offer, destination: string, progress: (percent: number) => void) {
+async function downloadDmg(
+  offer: Offer,
+  destination: string,
+  progress: (percent: number) => void,
+  key: NodeCrypto.KeyObject,
+) {
   const base =
     "https://github.com/" + repository + "/releases/download/ayush-v" + offer.version + "/";
-  const manifest = await (await fetchReleaseFile(base + "SHA256SUMS.txt")).text();
-  const matches = manifest.split(/\r?\n/).flatMap((line) => {
-    const match = /^([a-f0-9]{64}) [ *](.+)$/i.exec(line);
-    return match && match[2] === offer.dmg ? [match[1]?.toLowerCase()] : [];
-  });
+  const [manifest, signature] = await Promise.all(
+    ["SHA256SUMS.txt", "SHA256SUMS.txt.sig"].map(async (name) =>
+      Buffer.from(await (await fetchReleaseFile(base + name)).arrayBuffer()),
+    ),
+  );
+  if (
+    !manifest ||
+    !signature ||
+    manifest.length > 4096 ||
+    signature.length !== 64 ||
+    !NodeCrypto.verify(null, manifest, key, signature)
+  ) {
+    throw new Error("The Sidebar release signature is invalid.");
+  }
+  const matches = manifest
+    .toString("utf8")
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      const match = /^([a-f0-9]{64}) [ *](.+)$/i.exec(line);
+      return match && match[2] === offer.dmg ? [match[1]?.toLowerCase()] : [];
+    });
   if (matches.length !== 1) throw new Error("The Sidebar DMG checksum is missing or ambiguous.");
 
   const response = await fetchReleaseFile(base + offer.dmg);
@@ -171,10 +198,12 @@ export class SidebarDmgUpdater extends NodeEvents.EventEmitter {
   private downloaded: { offer: Offer; path: string } | undefined;
 
   private readonly installedVersion: string;
+  private readonly signingKey: NodeCrypto.KeyObject;
 
-  constructor(installedVersion: string) {
+  constructor(installedVersion: string, signingKey = updateKey) {
     super();
     this.installedVersion = installedVersion;
+    this.signingKey = signingKey;
   }
 
   async checkForUpdates() {
@@ -200,7 +229,12 @@ export class SidebarDmgUpdater extends NodeEvents.EventEmitter {
     const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-sidebar-update-"));
     const path = NodePath.join(directory, offer.dmg);
     try {
-      await downloadDmg(offer, path, (percent) => this.emit("download-progress", { percent }));
+      await downloadDmg(
+        offer,
+        path,
+        (percent) => this.emit("download-progress", { percent }),
+        this.signingKey,
+      );
       if (this.downloaded)
         await NodeFSP.rm(NodePath.dirname(this.downloaded.path), { recursive: true, force: true });
       this.downloaded = { offer, path };
