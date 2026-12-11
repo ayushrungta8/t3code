@@ -72,6 +72,21 @@ jobs:
           lipo -archs "${apps[0]}/Contents/MacOS/$executable" | grep -x arm64
           git -C "$GITHUB_WORKSPACE" rev-parse HEAD > SOURCE_COMMIT
           shasum -a 256 "$dmg" SOURCE_COMMIT > SHA256SUMS.txt
+      - name: Sign the Mac update manifest
+        working-directory: ${{ runner.temp }}/desktop-release
+        env:
+          T3_MAC_UPDATE_SIGNING_KEY: ${{ secrets.T3_MAC_UPDATE_SIGNING_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const expected = "MCowBQYDK2VwAyEAgj3CZ8QjFaIf44UaPUyKzSNFj997eQwQx/NUDgTZIo4=";
+          const key = createPrivateKey(process.env.T3_MAC_UPDATE_SIGNING_KEY || "");
+          const actual = createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64");
+          if (actual !== expected) throw new Error("The T3 Mac update key does not match the app");
+          writeFileSync("SHA256SUMS.txt.sig", sign(null, readFileSync("SHA256SUMS.txt"), key));
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: t3code-${{ inputs.release_version }}-${{ inputs.source_sha }}
@@ -79,4 +94,5 @@ jobs:
             ${{ runner.temp }}/desktop-release/*.dmg
             ${{ runner.temp }}/desktop-release/SOURCE_COMMIT
             ${{ runner.temp }}/desktop-release/SHA256SUMS.txt
+            ${{ runner.temp }}/desktop-release/SHA256SUMS.txt.sig
           if-no-files-found: error
