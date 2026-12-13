@@ -18,11 +18,17 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONException
 
 class AgentMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     if (remoteMessage.data["t3_kind"] == "agent_activity") {
-      AgentNotifications.receive(this, remoteMessage.data)
+      AgentNotifications.receive(
+        this,
+        remoteMessage.data,
+        syncCompleted = remoteMessage.priority == RemoteMessage.PRIORITY_HIGH
+      )
     } else {
       super.onMessageReceived(remoteMessage)
     }
@@ -31,13 +37,13 @@ class AgentMessagingService : ExpoFirebaseMessagingService() {
 
 class AgentActivityDismissReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    AgentNotifications.dismiss(context)
+    AgentNotifications.dismiss(context, intent.dataString)
   }
 }
 
 class AgentActivityExpiryReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    AgentNotifications.expire(context)
+    AgentNotifications.expire(context, path = intent.dataString)
   }
 }
 
@@ -49,6 +55,7 @@ object AgentNotifications {
   private const val ACTIVITY_TAG = "t3-agent-activity"
   private const val ALERT_TAG = "t3-agent-alert"
   private const val ALERT_THREAD_TAG = "$ALERT_TAG-thread:"
+  private const val THREAD_TAG = "t3-agent-thread:"
   private const val ACTIVITY_ID = 73001
   private const val MAX_MESSAGE_AGE_MS = 10 * 60 * 1000L
   private const val RUNNING_LIFETIME_MS = 2 * 60 * 60 * 1000L
@@ -76,20 +83,29 @@ object AgentNotifications {
       deviceId
     ).putString("userId", userId).putString("scheme", scheme)
       .putBoolean("enabled", true).putBoolean("ongoing", ongoingEnabled).apply()
-    if (ongoingEnabled && !wasEnabled) prefs.edit().putBoolean("dismissed", false).apply()
-    if (!ongoingEnabled) cancelActivity(context)
+    if (ongoingEnabled && !wasEnabled) {
+      val editor = prefs.edit().remove("dismissed")
+      prefs.all.keys.filter { it.startsWith("dismissed:") }.forEach { editor.remove(it) }
+      editor.apply()
+    }
+    if (!ongoingEnabled) {
+      cancelActivity(context)
+      cancelThreadActivity(context)
+    }
     channels(context)
   }
 
   @Synchronized
   fun clear(context: Context) {
     cancelActivity(context)
+    cancelThreadActivity(context)
     context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().clear().apply()
     val manager = manager(context)
     manager.activeNotifications.filter {
       it.tag == ACTIVITY_TAG || it.tag == ALERT_TAG ||
         it.tag?.startsWith(ALERT_THREAD_TAG) == true ||
-        it.tag?.startsWith("$ALERT_TAG-summary:") == true
+        it.tag?.startsWith("$ALERT_TAG-summary:") == true ||
+        it.tag?.startsWith(THREAD_TAG) == true
     }
       .forEach { manager.cancel(it.tag, it.id) }
   }
@@ -101,7 +117,13 @@ object AgentNotifications {
   }
 
   @Synchronized
-  fun dismiss(context: Context) {
+  fun dismiss(context: Context, path: String? = null) {
+    if (path != null) {
+      val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+      prefs.edit().putBoolean("dismissed:$path", true).apply()
+      cancelThreadActivity(context, path)
+      return
+    }
     context.getSharedPreferences(
       STORE,
       Context.MODE_PRIVATE
@@ -110,7 +132,13 @@ object AgentNotifications {
   }
 
   @Synchronized
-  fun expire(context: Context, now: Long = System.currentTimeMillis()) {
+  fun expire(context: Context, now: Long = System.currentTimeMillis(), path: String? = null) {
+    if (path != null) {
+      val expiresAt = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        .getLong("expiresAt:$path", 0)
+      if (expiresAt > 0 && expiresAt <= now) cancelThreadActivity(context, path)
+      return
+    }
     val expiresAt = context.getSharedPreferences(
       STORE,
       Context.MODE_PRIVATE
@@ -120,7 +148,7 @@ object AgentNotifications {
   }
 
   @Synchronized
-  fun receive(context: Context, data: Map<String, String>) {
+  fun receive(context: Context, data: Map<String, String>, syncCompleted: Boolean = false) {
     val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
     val updatedAt = data["updated_at"]?.toLongOrNull() ?: return
     val deviceId = prefs.getString("deviceId", null)
@@ -133,8 +161,138 @@ object AgentNotifications {
     if (registered && fresh && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
       channels(context)
       val scheme = prefs.getString("scheme", "t3code") ?: "t3code"
+      val threads = try {
+        data["activity_threads"]?.let(::JSONArray)
+      } catch (_: JSONException) {
+        null
+      }
+      if (threads != null) {
+        updateThreadCards(context, prefs, scheme, data, threads, updatedAt, syncCompleted)
+        return
+      }
       val alerted = showAlert(context, prefs, scheme, data)
+      if (syncCompleted && alerted && data["alert_thread_phase"] == "completed") {
+        threadPath(data["alert_path"])?.let { BackgroundThreadSyncService.start(context, it) }
+      }
       updateActivity(context, prefs, data, updatedAt, alerted)
+    }
+  }
+
+  private fun updateThreadCards(
+    context: Context,
+    prefs: SharedPreferences,
+    scheme: String,
+    data: Map<String, String>,
+    threads: JSONArray,
+    updatedAt: Long,
+    syncCompleted: Boolean
+  ) {
+    val manager = manager(context)
+    if (!prefs.getBoolean("threadCards", false)) {
+      // Remove cards left by previous versions without resetting alert deduplication.
+      cancelActivity(context)
+      manager.activeNotifications.filter {
+        it.tag == ALERT_TAG || it.tag?.startsWith(ALERT_THREAD_TAG) == true ||
+          it.tag?.startsWith("$ALERT_TAG-summary:") == true
+      }.forEach { manager.cancel(it.tag, it.id) }
+      prefs.edit().putBoolean("threadCards", true).apply()
+    }
+    val current = updatedAt >= prefs.getLong("threadSnapshotAt", 0)
+    val ongoing = prefs.getBoolean("ongoing", false)
+    val displayed = mutableSetOf<String>()
+    val directAlertPath = threadPath(data["alert_path"])
+    val directPhase = data["alert_thread_phase"]
+    val directRevision = data["alert_thread_revision"]?.toLongOrNull()
+    val directId = if (directAlertPath != null && directPhase != null && directRevision != null) {
+      "$directAlertPath/$directPhase/$directRevision"
+    } else {
+      data["alert_id"]
+    }
+    var directHandled = false
+    for (index in 0 until minOf(threads.length(), 5)) {
+      val row = threads.optJSONArray(index) ?: continue
+      val path = threadPath(row.optString(0)) ?: continue
+      val line = data["activity_line_$index"] ?: continue
+      val parts = line.split('\t', limit = 3)
+      if (parts.size != 3) continue
+      val phase = row.optString(1)
+      val revision = row.optLong(3, updatedAt)
+      val direct = path == directAlertPath
+      val alertId = if (direct) {
+        directId
+      } else if (row.optInt(4) == 1) {
+        "$path/$phase/$revision"
+      } else {
+        null
+      }
+      if (direct) directHandled = true
+      val alert = if (direct) {
+        data
+      } else {
+        data + mapOf(
+          "alert_title" to parts[1],
+          "alert_body" to "${parts[0]}: ${parts[2]}",
+          "alert_path" to path
+        )
+      }
+      val previousRevision = prefs.getLong("revision:$path", Long.MIN_VALUE)
+      if (revision < previousRevision) {
+        displayed.add(path)
+        continue
+      }
+      val active = phase != "completed" && phase != "failed"
+      val newRun = current && active && !prefs.getBoolean("active:$path", false)
+      prefs.edit().putLong("revision:$path", revision).apply()
+      if (current) {
+        prefs.edit().putBoolean("active:$path", active).apply()
+        if (newRun) prefs.edit().remove("dismissed:$path").apply()
+      }
+      // An alert wins over the progress rendering for the same thread and revision.
+      if (alertId != null && (!direct || directRevision == null || directRevision >= revision) &&
+        acceptAlert(context, prefs, path, alertId)
+      ) {
+        displayed.add(path)
+        postAlert(context, scheme, alert, alertId, path)
+        if (syncCompleted && phase == "completed") BackgroundThreadSyncService.start(context, path)
+        continue
+      }
+      val remaining = (row.optLong(2) - System.currentTimeMillis()).coerceAtMost(MAX_LIFETIME_MS)
+      if (!current || !ongoing || remaining <= 0 ||
+        prefs.getBoolean("dismissed:$path", false)
+      ) {
+        continue
+      }
+      displayed.add(path)
+      if (revision <= prefs.getLong("alertedRevision:$path", Long.MIN_VALUE)) continue
+      showActivity(
+        context,
+        scheme,
+        mapOf("activity_line_0" to line, "activity_path" to path, "activity_phase" to phase),
+        active,
+        remaining,
+        path
+      )
+    }
+    if (directAlertPath != null && !directHandled) {
+      val revision = directRevision ?: updatedAt
+      if (revision >= prefs.getLong("revision:$directAlertPath", Long.MIN_VALUE) &&
+        directId != null && acceptAlert(context, prefs, directAlertPath, directId)
+      ) {
+        displayed.add(directAlertPath)
+        prefs.edit().putLong("revision:$directAlertPath", revision).apply()
+        postAlert(context, scheme, data, directId, directAlertPath)
+        if (syncCompleted && directPhase == "completed") {
+          BackgroundThreadSyncService.start(context, directAlertPath)
+        }
+      }
+    }
+    if (current) {
+      prefs.edit().putLong("threadSnapshotAt", updatedAt).apply()
+      manager.activeNotifications.filter {
+        it.tag?.startsWith(THREAD_TAG) == true &&
+          !it.notification.extras.getBoolean("t3-thread-alert") &&
+          it.tag.orEmpty().removePrefix(THREAD_TAG) !in displayed
+      }.forEach { cancelThreadActivity(context, it.tag.orEmpty().removePrefix(THREAD_TAG)) }
     }
   }
 
@@ -149,45 +307,69 @@ object AgentNotifications {
     scheme: String,
     data: Map<String, String>
   ): Boolean {
-    // Queue retries carry the same alert id. Keep a bounded history even when
-    // notification A is retried after notification B has already arrived.
-    val alertId = data["alert_id"]
+    val alertId = data["alert_id"] ?: return false
+    if (!acceptAlert(context, prefs, data["alert_path"], alertId) { advanceThreadAlert(prefs, data) }) {
+      return false
+    }
+    postAlert(context, scheme, data, alertId)
+    return true
+  }
+
+  private fun acceptAlert(
+    context: Context,
+    prefs: SharedPreferences,
+    path: String?,
+    alertId: String,
+    isCurrent: () -> Boolean = { true }
+  ): Boolean {
+    // Consume suppressed alerts as well, so a retry cannot resurface them.
     val seen = prefs.getString("seenAlertsOrdered", null)?.split('\n')
       ?: prefs.getStringSet("seenAlerts", emptySet()).orEmpty().toList()
-    if (alertId != null && alertId !in seen) {
-      // Consume suppressed alerts so retries cannot resurface them later.
-      val resumed = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(
-        Lifecycle.State.RESUMED
+    if (alertId in seen) return false
+    prefs.edit().remove("seenAlerts").putString(
+      "seenAlertsOrdered",
+      (seen.takeLast(63) + alertId).joinToString("\n")
+    ).apply()
+    val resumed = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(
+      Lifecycle.State.RESUMED
+    )
+    val onScreen = resumed && threadOnScreen != null && path == threadOnScreen
+    return isCurrent() && !onScreen && (
+      Build.VERSION.SDK_INT < 26 ||
+        manager(context).getNotificationChannel(ALERT_CHANNEL)?.importance !=
+        NotificationManager.IMPORTANCE_NONE
       )
-      val visibleThread = threadOnScreen
-      val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
-      val current = advanceThreadAlert(prefs, data)
-      if (!onScreen && current) {
-        postAlert(context, scheme, data, alertId)
-      }
-      prefs.edit().remove("seenAlerts").putString(
-        "seenAlertsOrdered",
-        (seen.takeLast(63) + alertId).joinToString("\n")
-      ).apply()
-      // Android drops posts to a blocked channel, so that alert shows nothing.
-      return !onScreen && current && (
-        Build.VERSION.SDK_INT < 26 ||
-          manager(context).getNotificationChannel(ALERT_CHANNEL)?.importance !=
-          NotificationManager.IMPORTANCE_NONE
-        )
-    }
-    return false
   }
 
   private fun postAlert(
     context: Context,
     scheme: String,
     data: Map<String, String>,
-    alertId: String
+    alertId: String,
+    path: String? = null
   ) {
     val title = data["alert_title"].orEmpty().take(120)
     // Grouped alerts list up to five 120-character thread titles.
     val body = data["alert_body"].orEmpty().take(608)
+    if (path != null) {
+      val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+      val revision = prefs.getLong("revision:$path", Long.MIN_VALUE)
+      prefs.edit().putLong("alertedRevision:$path", revision).apply()
+      val notification = base(context, ALERT_CHANNEL)
+        .setContentTitle(title).setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setAutoCancel(true)
+        .setContentIntent(contentIntent(context, scheme, path, ACTIVITY_ID))
+        .addExtras(
+          android.os.Bundle().apply {
+            putBoolean("t3-thread-alert", true)
+          }
+        )
+        .build()
+      cancelThreadExpiry(context, path)
+      manager(context).notify("$THREAD_TAG$path", ACTIVITY_ID, notification)
+      return
+    }
     val threadGroup = data["alert_group"]?.takeIf { it.isNotBlank() }
     // alert_id is unique per turn; keying on the thread makes its next alert replace this one.
     // The tag carries the whole group, since distinct groups can share a String hash.
@@ -333,12 +515,15 @@ object AgentNotifications {
     scheme: String,
     data: Map<String, String>,
     active: Boolean,
-    remainingMs: Long
+    remainingMs: Long,
+    path: String? = null
   ) {
     val dismissIntent = PendingIntent.getBroadcast(
       context,
       ACTIVITY_ID,
-      Intent(context, AgentActivityDismissReceiver::class.java),
+      Intent(context, AgentActivityDismissReceiver::class.java).apply {
+        if (path != null) this.data = Uri.parse(path)
+      },
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val presentation = ActivityPresentation(data, active)
@@ -358,24 +543,35 @@ object AgentNotifications {
     val action = presentation.action
     if (action != null && openThread != null) builder.addAction(0, action, openThread)
     if (ongoing) builder.addAction(0, "Dismiss", dismissIntent)
-    manager(context).notify(ACTIVITY_TAG, ACTIVITY_ID, builder.build())
+    manager(context).notify(
+      path?.let {
+        "$THREAD_TAG$it"
+      } ?: ACTIVITY_TAG,
+      ACTIVITY_ID,
+      builder.build()
+    )
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       // Notification timeouts were added in API 26. One inexact alarm also
       // expires cards on Android 7, including when the app process has exited.
       // No exact-alarm permission, foreground service or periodic work needed.
       val expiresAt = System.currentTimeMillis() + remainingMs
       context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
-        .putLong("expiresAt", expiresAt).apply()
+        .putLong(path?.let { "expiresAt:$it" } ?: "expiresAt", expiresAt).apply()
       context.getSystemService(
         AlarmManager::class.java
-      ).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, expiresAt, expiryIntent(context))
+      ).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, expiresAt, expiryIntent(context, path))
     }
   }
 
-  private fun expiryIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+  private fun expiryIntent(
+    context: Context,
+    path: String? = null
+  ): PendingIntent = PendingIntent.getBroadcast(
     context,
     ACTIVITY_ID,
-    Intent(context, AgentActivityExpiryReceiver::class.java),
+    Intent(context, AgentActivityExpiryReceiver::class.java).apply {
+      if (path != null) this.data = Uri.parse(path)
+    },
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
   )
 
@@ -384,6 +580,26 @@ object AgentNotifications {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       context.getSystemService(AlarmManager::class.java).cancel(expiryIntent(context))
       context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove("expiresAt").apply()
+    }
+  }
+
+  private fun cancelThreadActivity(context: Context, path: String? = null) {
+    val manager = manager(context)
+    manager.activeNotifications.filter {
+      it.tag?.startsWith(THREAD_TAG) == true &&
+        (path == null || it.tag == "$THREAD_TAG$path") &&
+        !it.notification.extras.getBoolean("t3-thread-alert")
+    }.forEach {
+      cancelThreadExpiry(context, it.tag.orEmpty().removePrefix(THREAD_TAG))
+      manager.cancel(it.tag, it.id)
+    }
+  }
+
+  private fun cancelThreadExpiry(context: Context, path: String) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      context.getSystemService(AlarmManager::class.java).cancel(expiryIntent(context, path))
+      context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
+        .remove("expiresAt:$path").apply()
     }
   }
 
@@ -420,14 +636,16 @@ object AgentNotifications {
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setShowWhen(false)
 
+  private fun threadPath(path: String?) =
+    path?.takeIf { it.startsWith("/threads/") && !it.contains('?') && !it.contains('#') }
+
   private fun contentIntent(
     context: Context,
     scheme: String,
     path: String?,
     id: Int
   ): PendingIntent? {
-    val threadPath = path?.takeIf { it.startsWith("/threads/") }
-    val route = threadPath?.takeUnless { it.contains('?') || it.contains('#') } ?: "/"
+    val route = threadPath(path) ?: "/"
     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
       ?: return null
     intent.setAction(Intent.ACTION_VIEW).setData(Uri.parse("$scheme:/$route"))

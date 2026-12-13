@@ -53,3 +53,5 @@ export * from "./threadShell.ts";
 export * from "./threadState.ts";
 export * from "./threadTagFilter.ts";
 export * from "./idleThreadPages.ts";
+
+export { ThreadSnapshotLoader } from "./threadSnapshotHttp.ts";
