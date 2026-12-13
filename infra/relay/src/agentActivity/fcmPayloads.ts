@@ -1,7 +1,11 @@
 import type { RelayAgentActivityAggregateState } from "@t3tools/contracts/relay";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import { hashTelemetryId } from "@t3tools/shared/telemetryId";
-import { activityPhasePriority, aggregateExpiresAt } from "./agentActivityAggregate.ts";
+import {
+  activityDisplayExpiresAt,
+  activityPhasePriority,
+  aggregateExpiresAt,
+} from "./agentActivityAggregate.ts";
 
 /**
  * Lets the device ignore pushes for an account it no longer has without FCM
@@ -19,7 +23,10 @@ export function androidRecipientData(userId: string, deviceId: string, appVersio
   };
 }
 
-export function androidActivityData(aggregate: RelayAgentActivityAggregateState | null) {
+export function androidActivityData(
+  aggregate: RelayAgentActivityAggregateState | null,
+  alertIdentity?: string,
+) {
   const rows = [...(aggregate?.activities ?? [])].sort(
     (a, b) => activityPhasePriority(a.phase) - activityPhasePriority(b.phase),
   );
@@ -37,7 +44,12 @@ export function androidActivityData(aggregate: RelayAgentActivityAggregateState 
       : failed
         ? "Agent work failed"
         : "Agent work completed";
+  const rowExpiry = rows.map(activityDisplayExpiresAt);
   const expiresAt = aggregate ? aggregateExpiresAt(aggregate) : 0;
+  // A grouped alert's identity lists the exact transitions that should alert.
+  const identity = alertIdentity ? (JSON.parse(alertIdentity) as ReadonlyArray<unknown>) : [];
+  const grouped = Array.isArray(identity[0]);
+  const alertRows = new Set(grouped ? identity.map((item) => JSON.stringify(item)) : []);
   return {
     active: String(activeCount > 0),
     activity_chip: activeCount > 0 ? (attentionCount > 0 ? "Review" : "Active") : "",
@@ -51,6 +63,21 @@ export function androidActivityData(aggregate: RelayAgentActivityAggregateState 
     ...Object.fromEntries(lines.map((line, index) => [`activity_line_${index}`, line])),
     activity_path: rows[0]?.deepLink ?? "/",
     activity_expires_at: String(expiresAt),
+    // The legacy fields above still render on older Android builds.
+    ...(!grouped && typeof identity[2] === "string" && typeof identity[3] === "string"
+      ? { alert_thread_phase: identity[2], alert_thread_revision: String(Date.parse(identity[3])) }
+      : {}),
+    activity_threads: JSON.stringify(
+      rows.map((row, index) => [
+        row.deepLink,
+        row.phase,
+        rowExpiry[index],
+        Date.parse(row.updatedAt),
+        alertRows.has(JSON.stringify([row.environmentId, row.threadId, row.phase, row.updatedAt]))
+          ? 1
+          : 0,
+      ]),
+    ),
   };
 }
 
@@ -65,7 +92,13 @@ export function fitFcmData(input: Readonly<Record<string, string>>): Record<stri
     const key = textKeys.sort(
       (a, b) => encoder.encode(data[b]!).length - encoder.encode(data[a]!).length,
     )[0];
-    if (!key) break;
+    if (!key) {
+      if (data.activity_threads !== undefined) {
+        delete data.activity_threads;
+        continue;
+      }
+      break;
+    }
     if (data[key]!.length <= 8) {
       textKeys.splice(textKeys.indexOf(key), 1);
       continue;

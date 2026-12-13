@@ -56,11 +56,79 @@ const ApnsDeliveryJobSigningSecret = Alchemy.makeRandom("ApnsDeliveryJobSigningS
   bytes: 32,
 });
 
+const loadPlanetscaleMetrics = Effect.fnUntraced(function* (
+  externalPostgres: Option.Option<Redacted.Redacted<string>>,
+) {
+  if (Option.isSome(externalPostgres)) return undefined;
+  const tokenId = yield* Config.option(Config.String("PLANETSCALE_METRICS_TOKEN_ID"));
+  const token = yield* Config.option(Config.Redacted("PLANETSCALE_METRICS_TOKEN"));
+  if (Option.isNone(tokenId) || Option.isNone(token)) return undefined;
+  const { database, branch } = yield* RelayDb.PlanetscaleDatabase;
+  return {
+    organization: yield* database.organization,
+    database: yield* database.name,
+    branch: branch ? yield* branch.name : yield* database.defaultBranch,
+    tokenId: tokenId.value,
+    token: token.value,
+  };
+});
+
+const loadManagedEndpointProvider = Effect.fnUntraced(function* (
+  workersDev: boolean,
+  alchemyRuntimeContext: Alchemy.BaseRuntimeContext,
+) {
+  if (workersDev) {
+    return {
+      providerLayer: ManagedEndpointProvider.layerDirectOnlyProvider,
+      clientsLayer: ManagedEndpointProvider.layerDirectOnlyClients,
+      zoneName: undefined,
+    };
+  }
+  const relayApiZone = yield* RelayApiZone;
+  const managedEndpointZone = yield* ManagedEndpointZone;
+  // Keep Worker custom-domain reconciliation ordered after API zone provisioning.
+  yield* yield* relayApiZone.zoneId;
+  const tunnel = yield* ManagedTunnelBinding.ManagedTunnel();
+  const dns = yield* Cloudflare.DNS.ReadWriteDns(managedEndpointZone);
+  return {
+    providerLayer: ManagedEndpointProvider.layer,
+    clientsLayer: ManagedEndpointProvider.layerCloudflareClients(
+      tunnel,
+      dns,
+      alchemyRuntimeContext,
+    ),
+    zoneName: yield* managedEndpointZone.name,
+  };
+});
+
+const loadAccountEmail = Effect.fnUntraced(function* (
+  workersDev: boolean,
+  stage: string,
+  relayApiZoneName: string,
+) {
+  const accountEmailSender = AccountEmails.accountEmailSender(relayApiZoneName);
+  if (workersDev) return { accountEmailSender, accountEmail: null };
+  if (stage === MANAGED_ENDPOINT_ZONE_OWNER_STAGE) {
+    const relayApiZone = yield* RelayApiZone;
+    yield* Cloudflare.Email.SendingSubdomain("AccountEmailDomain", {
+      zoneId: relayApiZone.zoneId,
+      name: accountEmailSender.domain,
+      previewEnabled: false,
+    });
+  }
+  const accountEmail = yield* Cloudflare.Email.Send(
+    yield* Cloudflare.Email.SendEmail("ACCOUNT_EMAIL", {
+      allowedSenderAddresses: [accountEmailSender.address],
+    }),
+  );
+  return { accountEmailSender, accountEmail };
+});
+
 export class Api extends Cloudflare.Worker<Api, {}>()("Api") {}
 
 export const layer = Api.make(
   RelayDeploymentConfig.pipe(
-    Effect.map(({ relayPublicDomain }) => ({
+    Effect.map(({ relayPublicDomain, workersDev }) => ({
       main: import.meta.filename,
       compatibility: {
         date: "2026-05-22",
@@ -69,14 +137,18 @@ export const layer = Api.make(
       // Requests run several Postgres queries in sequence. At the user's edge
       // each one paid the round trip to the database (~300 ms from JNB); next
       // to PlanetScale `us-west` the request pays that distance once.
-      placement: { region: "aws:us-west-2" },
-      domain: relayPublicDomain,
+      ...(workersDev
+        ? {
+            name: relayPublicDomain.split(".")[0]!,
+            workersDev: { enabled: true, previewsEnabled: false },
+          }
+        : { placement: { region: "aws:us-west-2" }, domain: relayPublicDomain }),
       observability: RELAY_WORKER_OBSERVABILITY,
     })),
     Effect.orDie,
   ),
   Effect.gen(function* () {
-    const { relayPublicOrigin, stage, relayApiZoneName } = yield* RelayDeploymentConfig;
+    const { relayPublicOrigin, stage, relayApiZoneName, workersDev } = yield* RelayDeploymentConfig;
     const apnsDeliveryQueue = yield* RelayApnsDeliveryQueue;
     const apnsDeliveryDeadLetterQueue = yield* RelayApnsDeliveryDeadLetterQueue;
     const fcmDeliveryQueue = yield* RelayFcmDeliveryQueue;
@@ -84,8 +156,6 @@ export const layer = Api.make(
     const tunnelReleaseQueue = yield* RelayTunnelReleaseQueue;
     const tunnelReleaseDeadLetterQueue = yield* RelayTunnelReleaseDeadLetterQueue;
     const cloudMintKeyPair = yield* CloudMintKeyPair;
-    const relayApiZone = yield* RelayApiZone;
-    const managedEndpointZone = yield* ManagedEndpointZone;
     const randomApnsDeliveryJobSigningSecret = yield* ApnsDeliveryJobSigningSecret;
     const observability = yield* RelayObservability;
     const versionMetadata = yield* Cloudflare.Workers.VersionMetadata();
@@ -139,28 +209,18 @@ export const layer = Api.make(
       client: { prepare: false },
     });
 
-    const managedEndpointTunnelBinding = yield* ManagedTunnelBinding.ManagedTunnel();
     const analyticsAccountId = yield* observability.analyticsToken.accountId;
     const analyticsTokenValue = yield* observability.analyticsToken.value;
     const hyperdriveId = yield* relayHyperdrive.hyperdriveId;
-    const { database: planetscaleDatabase, branch: planetscaleBranch } =
-      yield* RelayDb.PlanetscaleDatabase;
-    const planetscaleOrganization = yield* planetscaleDatabase.organization;
-    const planetscaleDatabaseName = yield* planetscaleDatabase.name;
-    const planetscaleBranchName = planetscaleBranch
-      ? yield* planetscaleBranch.name
-      : yield* planetscaleDatabase.defaultBranch;
-    // A read-only service token; stages without one skip the CPU reading.
-    const planetscaleMetricsTokenId = yield* Config.option(
-      Config.String("PLANETSCALE_METRICS_TOKEN_ID"),
+
+    const externalPostgres = yield* RelayDb.externalPostgresUrl;
+    const planetscaleMetrics = yield* loadPlanetscaleMetrics(externalPostgres);
+
+    const alchemyRuntimeContext: Alchemy.BaseRuntimeContext = yield* Cloudflare.Worker;
+    const managedEndpointProvider = yield* loadManagedEndpointProvider(
+      workersDev,
+      alchemyRuntimeContext,
     );
-    const planetscaleMetricsToken = yield* Config.option(
-      Config.Redacted("PLANETSCALE_METRICS_TOKEN"),
-    );
-    // Keep Worker custom-domain reconciliation ordered after API zone provisioning.
-    yield* yield* relayApiZone.zoneId;
-    const managedEndpointDnsBinding = yield* Cloudflare.DNS.ReadWriteDns(managedEndpointZone);
-    const managedEndpointZoneName = yield* managedEndpointZone.name;
     const managedEndpointCleanupMode = yield* RelayConfiguration.managedEndpointCleanupModeConfig;
     const legacyManagedEndpointCleanupMode =
       yield* RelayConfiguration.legacyManagedEndpointCleanupModeConfig;
@@ -210,7 +270,9 @@ export const layer = Api.make(
         },
       },
     );
-    const mobileSourceMaps = yield* Cloudflare.R2.ReadBucket(observability.mobileSourceMaps);
+    const mobileSourceMaps = observability.mobileSourceMaps
+      ? yield* Cloudflare.R2.ReadBucket(observability.mobileSourceMaps)
+      : null;
     const mobileTelemetryToken = yield* observability.mobileTelemetryIngestToken.token;
     const mobileTracesUrl = yield* observability.traces.otelTracesEndpoint;
     const mobileTracesDataset = yield* observability.traces.name;
@@ -219,22 +281,30 @@ export const layer = Api.make(
     const mobileMetricsUrl = yield* observability.mobileMetrics.otelMetricsEndpoint;
     const mobileMetricsDataset = yield* observability.mobileMetrics.name;
 
-    const alchemyRuntimeContext: Alchemy.BaseRuntimeContext = yield* Cloudflare.Worker;
-
-    // Every stage sends from the production subdomain; only production owns it.
-    const accountEmailSender = AccountEmails.accountEmailSender(relayApiZoneName);
-    if (stage === MANAGED_ENDPOINT_ZONE_OWNER_STAGE) {
-      yield* Cloudflare.Email.SendingSubdomain("AccountEmailDomain", {
-        zoneId: relayApiZone.zoneId,
-        name: accountEmailSender.domain,
-        previewEnabled: false,
-      });
-    }
-    const accountEmail = yield* Cloudflare.Email.Send(
-      yield* Cloudflare.Email.SendEmail("ACCOUNT_EMAIL", {
-        allowedSenderAddresses: [accountEmailSender.address],
-      }),
+    // Every stage with a custom domain sends from production's subdomain.
+    const { accountEmailSender, accountEmail } = yield* loadAccountEmail(
+      workersDev,
+      stage,
+      relayApiZoneName,
     );
+
+    const layerAccountEmails = accountEmail
+      ? AccountEmails.layer({
+          from: accountEmailSender.address,
+          send: (message) =>
+            accountEmail
+              .send(message)
+              .pipe(Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext)),
+        })
+      : Layer.succeed(AccountEmails.AccountEmails, {
+          sendDeletionNotice: Effect.fn("relay.account_emails.unavailable")(() =>
+            Effect.fail(
+              new AccountEmails.AccountEmailFailed({
+                cause: "Account email requires a custom relay domain.",
+              }),
+            ),
+          ),
+        });
 
     const loadSettings = Effect.gen(function* () {
       return RelayConfiguration.RelayConfiguration.of({
@@ -248,8 +318,10 @@ export const layer = Api.make(
         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
         cloudMintPrivateKey: yield* cloudMintPrivateKey,
         cloudMintPublicKey: yield* cloudMintPublicKey,
-        managedEndpointBaseDomain: yield* managedEndpointZoneName,
-        managedEndpointNamespace: stage,
+        managedEndpointBaseDomain: managedEndpointProvider.zoneName
+          ? yield* managedEndpointProvider.zoneName
+          : undefined,
+        managedEndpointNamespace: workersDev ? undefined : stage,
         managedEndpointCleanupMode,
         legacyManagedEndpointCleanupMode,
         ...(legacyTunnelGraceMinutes === undefined ? {} : { legacyTunnelGraceMinutes }),
@@ -294,11 +366,6 @@ export const layer = Api.make(
 
     const layerConfig = Layer.effect(RelayConfiguration.RelayConfiguration, loadSettings);
     const layerDb = Layer.succeed(RelayDb.RelayDb, db);
-    const layerCloudflareClients = ManagedEndpointProvider.layerCloudflareClients(
-      managedEndpointTunnelBinding,
-      managedEndpointDnsBinding,
-      alchemyRuntimeContext,
-    );
     const layerApnsQueueSender = Layer.succeed(
       ApnsDeliveryQueue.ApnsDeliveryQueueSender,
       ApnsDeliveryQueue.ApnsDeliveryQueueSender.of({
@@ -337,17 +404,11 @@ export const layer = Api.make(
         ),
       }),
     );
-    const layerAccountEmails = AccountEmails.layer({
-      from: accountEmailSender.address,
-      send: (message) =>
-        accountEmail
-          .send(message)
-          .pipe(Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext)),
-    });
-
-    const layerRuntime = RelayRuntime.layerRelayRuntime.pipe(
+    const layerRuntime = RelayRuntime.makeLayerRelayRuntime(
+      managedEndpointProvider.providerLayer,
+    ).pipe(
       Layer.provideMerge(
-        layerCloudflareClients.pipe(
+        managedEndpointProvider.clientsLayer.pipe(
           Layer.provide(CloudflareApiPause.layer),
           Layer.provide(RelayRuntime.layerWebcrypto),
         ),
@@ -408,23 +469,27 @@ export const layer = Api.make(
       Effect.provide(MobileTelemetry.layerSourceMaps),
       Effect.provideService(MobileTelemetry.SourceMapObjects, {
         get: (key) =>
-          mobileSourceMaps.get(key).pipe(
-            Effect.map((object) =>
-              object === null
-                ? undefined
-                : {
-                    size: object.size,
-                    text: object.text().pipe(
-                      Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
-                      Effect.mapError(
-                        (cause) => new MobileTelemetry.SourceMapObjectError({ key, cause }),
-                      ),
-                    ),
-                  },
-            ),
-            Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
-            Effect.mapError((cause) => new MobileTelemetry.SourceMapObjectError({ key, cause })),
-          ),
+          mobileSourceMaps === null
+            ? Effect.undefined
+            : mobileSourceMaps.get(key).pipe(
+                Effect.map((object) =>
+                  object === null
+                    ? undefined
+                    : {
+                        size: object.size,
+                        text: object.text().pipe(
+                          Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
+                          Effect.mapError(
+                            (cause) => new MobileTelemetry.SourceMapObjectError({ key, cause }),
+                          ),
+                        ),
+                      },
+                ),
+                Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
+                Effect.mapError(
+                  (cause) => new MobileTelemetry.SourceMapObjectError({ key, cause }),
+                ),
+              ),
       }),
     );
     const layerMobileTelemetry = MobileTelemetry.layer.pipe(
@@ -526,18 +591,16 @@ export const layer = Api.make(
           RelayRuntime.runRelayCronPrune,
           RelayRuntime.runRelayCronAccountDeletions,
           Effect.gen(function* () {
-            const planetscale =
-              Option.isSome(planetscaleMetricsTokenId) && Option.isSome(planetscaleMetricsToken)
-                ? {
-                    organization: yield* planetscaleOrganization,
-                    database: yield* planetscaleDatabaseName,
-                    branch: yield* planetscaleBranchName,
-                    tokenId: planetscaleMetricsTokenId.value,
-                    token: planetscaleMetricsToken.value,
-                  }
-                : undefined;
             yield* DatabaseHealth.sample({
-              planetscale,
+              planetscale: planetscaleMetrics
+                ? {
+                    organization: yield* planetscaleMetrics.organization,
+                    database: yield* planetscaleMetrics.database,
+                    branch: yield* planetscaleMetrics.branch,
+                    tokenId: planetscaleMetrics.tokenId,
+                    token: planetscaleMetrics.token,
+                  }
+                : undefined,
               hyperdrive: Effect.all({
                 accountId: analyticsAccountId,
                 apiToken: analyticsTokenValue,

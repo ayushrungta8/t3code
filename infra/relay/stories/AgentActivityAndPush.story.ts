@@ -361,6 +361,12 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
           const modernBurst = messages.filter((m) => m.token === "fcm-modern-v1");
           expect(modernBurst).toHaveLength(1);
           expect(modernBurst[0]?.data.alert_title).toBeDefined();
+          const threadCards = JSON.parse(
+            modernBurst[0]?.data.activity_threads ?? "[]",
+          ) as ReadonlyArray<ReadonlyArray<unknown>>;
+          expect(threadCards).toEqual([
+            ["/threads/thread-a", "completed", expect.any(Number), expect.any(Number), 0],
+          ]);
           expect(messages.filter((m) => m.token === "fcm-off-v1")).toHaveLength(0);
         }),
 

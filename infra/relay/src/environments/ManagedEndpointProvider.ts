@@ -311,6 +311,41 @@ export class ManagedEndpointTunnelClient extends Context.Service<
   }
 >()("t3code-relay/environments/ManagedEndpointProvider/ManagedEndpointTunnelClient") {}
 
+/** A direct-connect relay does not provision Cloudflare tunnels or DNS. */
+export const layerDirectOnlyProvider = Layer.succeed(ManagedEndpointProvider, {
+  provision: Effect.fn("ManagedEndpointProvider.provision")(({ userId, environmentId }) =>
+    Effect.fail(
+      new ManagedEndpointProvisioningNotConfigured({
+        userId,
+        environmentId,
+        missingSettings: ["managedEndpointBaseDomain", "managedEndpointNamespace"],
+      }),
+    ),
+  ),
+  reconcileOrigin: Effect.fn("ManagedEndpointProvider.reconcileOrigin")(() =>
+    Effect.succeed("recovery_required" as const),
+  ),
+  prepareDeprovision: Effect.fn("ManagedEndpointProvider.prepareDeprovision")(() =>
+    Effect.succeed(null),
+  ),
+  deprovision: Effect.fn("ManagedEndpointProvider.deprovision")(() => Effect.succeed(true)),
+  release: Effect.fn("ManagedEndpointProvider.release")(() => Effect.succeed(true)),
+  releaseWithOutcome: Effect.fn("ManagedEndpointProvider.releaseWithOutcome")(() =>
+    Effect.succeed("gone" as const),
+  ),
+});
+
+function unavailableTunnelOperation(operation: typeof ManagedEndpointTunnelClientOperation.Type) {
+  return Effect.fn("ManagedEndpointTunnelClient.unavailable")(() =>
+    Effect.fail(
+      new ManagedEndpointTunnelClientError({
+        operation,
+        cause: "Managed tunnels are disabled",
+      }),
+    ),
+  );
+}
+
 export const layerTunnelClient = (client: ManagedEndpointTunnelClient["Service"]) =>
   Layer.succeed(ManagedEndpointTunnelClient, client);
 
@@ -365,6 +400,38 @@ export class ManagedEndpointDnsClient extends Context.Service<
 
 export const layerDnsClient = (client: ManagedEndpointDnsClient["Service"]) =>
   Layer.succeed(ManagedEndpointDnsClient, client);
+
+export const layerDirectOnlyClients = Layer.mergeAll(
+  Layer.succeed(ManagedEndpointTunnelClient, {
+    list: Effect.fn("ManagedEndpointTunnelClient.list")(() => Effect.succeed({ result: [] })),
+    get: unavailableTunnelOperation("get"),
+    create: unavailableTunnelOperation("create"),
+    putConfiguration: unavailableTunnelOperation("put-configuration"),
+    getConfiguration: unavailableTunnelOperation("get-configuration"),
+    getToken: unavailableTunnelOperation("get-token"),
+    delete: unavailableTunnelOperation("delete"),
+    disconnect: unavailableTunnelOperation("disconnect"),
+  }),
+  Layer.succeed(ManagedEndpointDnsClient, {
+    listRecords: Effect.fn("ManagedEndpointDnsClient.listRecords")(() => Effect.succeed([])),
+    createRecord: unavailableDnsOperation("create-record"),
+    updateRecord: unavailableDnsOperation("update-record"),
+    deleteRecord: unavailableDnsOperation("delete-record"),
+  }),
+);
+
+export const layerDirectOnly = Layer.mergeAll(layerDirectOnlyProvider, layerDirectOnlyClients);
+
+function unavailableDnsOperation(operation: typeof ManagedEndpointDnsClientOperation.Type) {
+  return Effect.fn("ManagedEndpointDnsClient.unavailable")(() =>
+    Effect.fail(
+      new ManagedEndpointDnsClientError({
+        operation,
+        cause: "Managed DNS is disabled",
+      }),
+    ),
+  );
+}
 
 const requireCloudflareSettings = Effect.fnUntraced(function* (
   settings: RelayConfiguration.RelayConfiguration["Service"],

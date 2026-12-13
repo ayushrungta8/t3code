@@ -72,16 +72,17 @@ function isRecentTerminalState(state: RelayAgentActivityState, nowMs: number): b
   return nowMs - updatedAtMs <= TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS;
 }
 
+export function activityDisplayExpiresAt(
+  row: RelayAgentActivityAggregateState["activities"][number],
+) {
+  return row.phase === "completed" || row.phase === "failed"
+    ? Date.parse(row.updatedAt) + TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS
+    : agentActivityExpiresAt(row);
+}
+
 /** When the relay stops showing every row of the aggregate, in epoch milliseconds. */
 export function aggregateExpiresAt(aggregate: RelayAgentActivityAggregateState): number {
-  return Math.max(
-    0,
-    ...aggregate.activities.map((row) =>
-      row.phase === "completed" || row.phase === "failed"
-        ? Date.parse(row.updatedAt) + TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS
-        : agentActivityExpiresAt(row),
-    ),
-  );
+  return Math.max(0, ...aggregate.activities.map(activityDisplayExpiresAt));
 }
 
 export function makeAggregateState(input: {

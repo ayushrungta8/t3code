@@ -88,57 +88,66 @@ const layerRelayApi = Layer.mergeAll(
  * `ManagedEndpointTunnelClient`, `ManagedEndpointDnsClient`, `HookInbox`,
  * `AccountEmails`, `ApnsDeliveryQueueSender`, `FcmDeliveryQueueSender`).
  */
-export const layerRelayRuntime = Layer.empty.pipe(
-  Layer.provideMerge(MobileRegistrations.layer),
-  Layer.provideMerge(AgentActivityPublisher.layer),
-  Layer.provideMerge(EnvironmentConnector.layer),
-  Layer.provideMerge(
-    HostRequests.layer.pipe(
-      Layer.provideMerge(EnvironmentLinker.layer),
-      Layer.provideMerge(
-        Layer.mergeAll(HostRequests.layerStore, HostRequests.layerAccountAddresses),
-      ),
-    ),
-  ),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      EnvironmentPublishSignatures.layer,
-      ManagedEndpointReaper.layer,
-      HeldHooks.layer,
-      AccountDeletion.layer,
-    ),
-  ),
-  Layer.provideMerge(ManagedEndpointProvider.layer),
-  Layer.provideMerge(DpopProofs.layer),
-  Layer.provideMerge(ApnsDeliveries.layer),
-  Layer.provideMerge(
-    FcmDeliveries.layer.pipe(
-      Layer.provideMerge(
-        FcmClient.layer.pipe(
-          Layer.provide(FcmAssertionSigner.layer),
-          Layer.provide(Layer.succeed(WebCrypto.WebCrypto, { subtle: globalThis.crypto.subtle })),
+export const makeLayerRelayRuntime = <
+  P extends ManagedEndpointProvider.ManagedEndpointProvider,
+  E,
+  R,
+>(
+  managedEndpointProviderLayer: Layer.Layer<P, E, R>,
+) =>
+  Layer.empty.pipe(
+    Layer.provideMerge(MobileRegistrations.layer),
+    Layer.provideMerge(AgentActivityPublisher.layer),
+    Layer.provideMerge(EnvironmentConnector.layer),
+    Layer.provideMerge(
+      HostRequests.layer.pipe(
+        Layer.provideMerge(EnvironmentLinker.layer),
+        Layer.provideMerge(
+          Layer.mergeAll(HostRequests.layerStore, HostRequests.layerAccountAddresses),
         ),
       ),
     ),
-  ),
-  Layer.provideMerge(ApnsClient.layer.pipe(Layer.provideMerge(ApnsProviderTokens.layer))),
-  Layer.provideMerge(ApnsDeliveryQueue.layer),
-  Layer.provideMerge(Layer.mergeAll(AgentActivityRows.layer, Devices.layer)),
-  Layer.provideMerge(EnvironmentCredentials.layer),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      CloudflareApiPause.layer,
-      EnvironmentLinks.layer,
-      ManagedEndpointAllocations.layer,
-      ManagedTunnelLimits.layer,
+    Layer.provideMerge(
+      Layer.mergeAll(
+        EnvironmentPublishSignatures.layer,
+        ManagedEndpointReaper.layer,
+        HeldHooks.layer,
+        AccountDeletion.layer,
+      ),
     ),
-  ),
-  Layer.provideMerge(Layer.mergeAll(LiveActivities.layer, T3ChatAccounts.layer)),
-  Layer.provideMerge(DeliveryAttempts.layer),
-  Layer.provideMerge(RelayTokens.layer.pipe(Layer.provideMerge(CloudMintSigner.layer))),
-  Layer.provideMerge(RelayDb.RelayTransactions.layer),
-  Layer.provideMerge(layerWebcrypto),
-);
+    Layer.provideMerge(managedEndpointProviderLayer),
+    Layer.provideMerge(DpopProofs.layer),
+    Layer.provideMerge(ApnsDeliveries.layer),
+    Layer.provideMerge(
+      FcmDeliveries.layer.pipe(
+        Layer.provideMerge(
+          FcmClient.layer.pipe(
+            Layer.provide(FcmAssertionSigner.layer),
+            Layer.provide(Layer.succeed(WebCrypto.WebCrypto, { subtle: globalThis.crypto.subtle })),
+          ),
+        ),
+      ),
+    ),
+    Layer.provideMerge(ApnsClient.layer.pipe(Layer.provideMerge(ApnsProviderTokens.layer))),
+    Layer.provideMerge(ApnsDeliveryQueue.layer),
+    Layer.provideMerge(Layer.mergeAll(AgentActivityRows.layer, Devices.layer)),
+    Layer.provideMerge(EnvironmentCredentials.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        CloudflareApiPause.layer,
+        EnvironmentLinks.layer,
+        ManagedEndpointAllocations.layer,
+        ManagedTunnelLimits.layer,
+      ),
+    ),
+    Layer.provideMerge(Layer.mergeAll(LiveActivities.layer, T3ChatAccounts.layer)),
+    Layer.provideMerge(DeliveryAttempts.layer),
+    Layer.provideMerge(RelayTokens.layer.pipe(Layer.provideMerge(CloudMintSigner.layer))),
+    Layer.provideMerge(RelayDb.RelayTransactions.layer),
+    Layer.provideMerge(layerWebcrypto),
+  );
+
+export const layerRelayRuntime = makeLayerRelayRuntime(ManagedEndpointProvider.layer);
 
 export const layerRelayHttpApp = Layer.mergeAll(
   layerRelayApi,
