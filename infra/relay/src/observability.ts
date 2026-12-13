@@ -6,6 +6,7 @@ import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Output from "alchemy/Output";
 import * as Cause from "effect/Cause";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -101,11 +102,14 @@ export const RelayObservability = Effect.gen(function* () {
     ],
   });
 
-  const mobileSourceMaps = yield* Cloudflare.R2.Bucket("MobileSourceMapsBucket", {
-    name: mobileSourceMapsBucketName(stage),
-    // R2 refuses to delete a non-empty bucket, which would half tear down every non-prod stage.
-    forceDestroy: stage !== "prod",
-  });
+  const workersDev = yield* Config.Boolean("RELAY_WORKERS_DEV").pipe(Config.withDefault(false));
+  const mobileSourceMaps = workersDev
+    ? null
+    : yield* Cloudflare.R2.Bucket("MobileSourceMapsBucket", {
+        name: mobileSourceMapsBucketName(stage),
+        // R2 refuses to delete a non-empty bucket, which would half tear down every non-prod stage.
+        forceDestroy: stage !== "prod",
+      });
 
   yield* Axiom.View("RelayRecentSpansView", {
     name: relayResourceNameForStage("t3-code-relay-recent-spans", stage),

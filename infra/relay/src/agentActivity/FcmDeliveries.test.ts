@@ -250,6 +250,14 @@ describe("Android delivery routing", () => {
           alert_path: "/",
           active,
         });
+        const threadCards = JSON.parse(alerts[0]!.data.activity_threads!);
+        expect(threadCards).toHaveLength(2);
+        expect(threadCards).toEqual(
+          expect.arrayContaining([
+            ["/threads/env/thread", firstPhase, expect.any(Number), 0, 1],
+            ["/threads/env/second-thread", secondPhase, expect.any(Number), 0, 1],
+          ]),
+        );
         expect(h.marked.at(-1)?.aggregate?.activities).toHaveLength(2);
       }).pipe(Effect.provide(h.layer));
     },

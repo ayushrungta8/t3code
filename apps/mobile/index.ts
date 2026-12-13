@@ -10,7 +10,7 @@ import "./src/features/observability/observe";
 import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";
 import { createElement, useEffect, useState, type ComponentType } from "react";
-import { LogBox } from "react-native";
+import { LogBox, Platform } from "react-native";
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   LogBox.ignoreAllLogs();
@@ -32,6 +32,11 @@ function loadApp(): ComponentType {
 function startAppLoad(): Promise<ComponentType> {
   loadAppPromise ??= waitForEarlyStartup().then(loadApp);
   return loadAppPromise;
+}
+
+// Headless tasks must be registered before the UI bundle finishes loading.
+if (Platform.OS === "android") {
+  require("./src/features/agent-awareness/backgroundThreadSync");
 }
 
 void startAppLoad();

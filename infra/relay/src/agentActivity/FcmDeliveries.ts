@@ -292,7 +292,7 @@ const make = Effect.gen(function* () {
         t3_kind: "agent_activity",
         ...androidRecipientData(job.userId, job.deviceId, target.app_version),
         updated_at: String(now.epochMilliseconds),
-        ...androidActivityData(displayedAggregate),
+        ...androidActivityData(displayedAggregate, alert?.alert_id),
         ...alert,
       };
       if (alert) {

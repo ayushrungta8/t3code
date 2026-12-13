@@ -21,8 +21,11 @@ function withLogicalId<Resource extends object>(resource: Resource, logicalId: s
 
 export const RelayDeploymentConfig = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
-  const relayApiZoneName = yield* Config.NonEmptyString("RELAY_API_ZONE_NAME");
-  const managedEndpointZoneName = yield* Config.NonEmptyString("RELAY_TUNNEL_ZONE_NAME");
+  const workersDev = yield* Config.Boolean("RELAY_WORKERS_DEV").pipe(Config.withDefault(false));
+  const relayApiZoneName = workersDev ? "" : yield* Config.NonEmptyString("RELAY_API_ZONE_NAME");
+  const managedEndpointZoneName = workersDev
+    ? ""
+    : yield* Config.NonEmptyString("RELAY_TUNNEL_ZONE_NAME");
   const relayPublicDomainOverride = yield* Config.String("RELAY_DOMAIN").pipe(
     Config.option,
     Config.map(
@@ -36,8 +39,12 @@ export const RelayDeploymentConfig = Effect.gen(function* () {
     relayPublicDomainForStage(stage, relayApiZoneName),
   );
 
+  if (workersDev && !/^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/u.test(relayPublicDomain)) {
+    return yield* Effect.die(new Error("RELAY_DOMAIN must specify the complete workers.dev host."));
+  }
   return {
     stage,
+    workersDev,
     relayPublicDomain,
     relayPublicOrigin: `https://${relayPublicDomain}`,
     relayApiZoneName,
