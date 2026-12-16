@@ -135,12 +135,12 @@ jobs:
           apk="$output_dir/T3-Code-${RELEASE_VERSION}-android.apk"
           unsigned="$(find android/app/build/outputs/apk/release -maxdepth 1 -name 'app-release.apk' -print -quit)"
           test -n "$unsigned"
+          # PKCS12 uses one password; a second --key-pass file: read hits EOF on the same file.
           "$build_tools/apksigner" sign \
             --ks "$SIGNING_KEY" \
             --ks-type PKCS12 \
             --ks-key-alias t3-private \
             --ks-pass "file:$SIGNING_PASSWORD_FILE" \
-            --key-pass "file:$SIGNING_PASSWORD_FILE" \
             --out "$apk" "$unsigned"
           "$build_tools/apksigner" verify --print-certs "$apk" > "$output_dir/apksigner-verify.txt"
           cat "$output_dir/apksigner-verify.txt"
