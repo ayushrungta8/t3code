@@ -6305,6 +6305,135 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect(
+      "Changes on a branch tracking a non-default remote branch compares with its upstream while keeping aheadOfDefaultCount against default",
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTmpDir();
+          const remote = yield* makeTmpDir();
+          yield* initRepoWithCommit(cwd);
+          const driver = yield* GitVcsDriver.GitVcsDriver;
+          yield* git(cwd, ["branch", "-M", "main"]);
+          yield* git(remote, ["init", "--bare"]);
+          yield* git(cwd, ["remote", "add", "origin", remote]);
+          yield* git(cwd, ["push", "-u", "origin", "main"]);
+          yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/main"]);
+          yield* git(cwd, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+
+          yield* git(cwd, ["checkout", "-b", "mailflow-custom"]);
+          yield* writeTextFile(cwd, "custom-base.txt", "custom base\n");
+          yield* git(cwd, ["add", "custom-base.txt"]);
+          yield* git(cwd, ["commit", "-m", "custom base"]);
+          yield* git(cwd, ["push", "-u", "origin", "mailflow-custom"]);
+
+          yield* git(cwd, ["checkout", "main"]);
+          yield* writeTextFile(cwd, "main-only.txt", "main only\n");
+          yield* git(cwd, ["add", "main-only.txt"]);
+          yield* git(cwd, ["commit", "-m", "main only"]);
+          yield* git(cwd, ["push", "origin", "main"]);
+
+          yield* git(cwd, ["checkout", "mailflow-custom"]);
+          yield* writeTextFile(cwd, "local-change.txt", "local change\n");
+          yield* git(cwd, ["add", "local-change.txt"]);
+          yield* git(cwd, ["commit", "-m", "local change"]);
+
+          // Populate ahead-of-default first to ensure cache entries stay isolated by caller mode.
+          const initialStatus = yield* driver.statusDetailsLocal(cwd);
+          assert.isTrue(initialStatus.hasUpstream);
+          assert.strictEqual(initialStatus.upstreamRef, "origin/mailflow-custom");
+          assert.strictEqual(initialStatus.aheadCount, 1);
+          assert.strictEqual(initialStatus.aheadOfDefaultCount, 2);
+
+          const statusWithChanges = yield* driver.statusDetailsLocal(cwd, {
+            includeBranchChanges: true,
+          });
+          assert.deepStrictEqual(statusWithChanges.branchChanges, {
+            baseRef: "origin/mailflow-custom",
+            insertions: 1,
+            deletions: 0,
+          });
+          assert.strictEqual(statusWithChanges.aheadCount, 1);
+          assert.strictEqual(statusWithChanges.aheadOfDefaultCount, 2);
+
+          const remoteStatus = yield* driver.statusDetailsRemote(cwd, { refreshUpstream: false });
+          assert.strictEqual(remoteStatus.upstreamRef, "origin/mailflow-custom");
+          assert.strictEqual(remoteStatus.aheadCount, 1);
+          assert.strictEqual(remoteStatus.aheadOfDefaultCount, 2);
+
+          const preview = yield* driver.getReviewDiffPreview({ cwd });
+          const changes = preview.sources.find((source) => source.kind === "branch-range")!;
+          assert.strictEqual(changes.baseRef, "origin/mailflow-custom");
+          assert.strictEqual(changes.title, "Changes vs origin/mailflow-custom");
+          assert.deepStrictEqual(changes.files, [
+            {
+              path: "local-change.txt",
+              previousPath: null,
+              changeType: "new",
+              additions: 1,
+              deletions: 0,
+            },
+          ]);
+          const branchCommits = yield* driver.getReviewBranchCommits({ cwd });
+          assert.deepStrictEqual(
+            branchCommits.commits.map((commit) => commit.subject),
+            ["local change"],
+          );
+
+          yield* git(cwd, ["config", "branch.mailflow-custom.t3-merge-base", "main"]);
+          const configuredStatus = yield* driver.statusDetailsLocal(cwd, {
+            includeBranchChanges: true,
+          });
+          assert.deepStrictEqual(configuredStatus.branchChanges, {
+            baseRef: "origin/main",
+            insertions: 2,
+            deletions: 0,
+          });
+          const configuredPreview = yield* driver.getReviewDiffPreview({ cwd });
+          const configuredChanges = configuredPreview.sources.find(
+            (source) => source.kind === "branch-range",
+          )!;
+          assert.strictEqual(configuredChanges.baseRef, "origin/main");
+          assert.strictEqual(configuredChanges.title, "Changes vs origin/main");
+          assert.deepStrictEqual(
+            configuredChanges.files?.map((file) => file.path),
+            ["custom-base.txt", "local-change.txt"],
+          );
+
+          yield* git(cwd, ["config", "--unset", "branch.mailflow-custom.t3-merge-base"]);
+          const restoredStatus = yield* driver.statusDetailsLocal(cwd, {
+            includeBranchChanges: true,
+          });
+          assert.deepStrictEqual(restoredStatus.branchChanges, {
+            baseRef: "origin/mailflow-custom",
+            insertions: 1,
+            deletions: 0,
+          });
+          assert.strictEqual(restoredStatus.aheadOfDefaultCount, 2);
+
+          const pollBeforePush = yield* driver.readStatusPoll(cwd, "mailflow-custom", false);
+          assert.isNotNull(pollBeforePush);
+          assert.strictEqual(pollBeforePush?.details.aheadCount, 1);
+          assert.strictEqual(pollBeforePush?.details.aheadOfDefaultCount, 2);
+
+          yield* git(cwd, ["push", "origin", "mailflow-custom"]);
+          const pollAfterPush = yield* driver.readStatusPoll(cwd, "mailflow-custom", false);
+          assert.isNotNull(pollAfterPush);
+          assert.notStrictEqual(pollAfterPush?.inputStamp, pollBeforePush?.inputStamp);
+          assert.strictEqual(pollAfterPush?.details.aheadCount, 0);
+          assert.strictEqual(pollAfterPush?.details.aheadOfDefaultCount, 2);
+
+          const statusAfterPush = yield* driver.statusDetailsLocal(cwd, {
+            includeBranchChanges: true,
+          });
+          assert.deepStrictEqual(statusAfterPush.branchChanges, {
+            baseRef: "origin/mailflow-custom",
+            insertions: 0,
+            deletions: 0,
+          });
+          assert.strictEqual(statusAfterPush.aheadOfDefaultCount, 2);
+        }),
+    );
+
     it.effect("honors configured remote-qualified bases for Changes and ahead counts", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -7489,9 +7618,11 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           yield* git(cwd, ["update-ref", "refs/remotes/origin/unrelated", next]);
           yield* git(cwd, ["pack-refs", "--all"]);
           assert.equal(yield* readPoll(), snapshot);
-          // Divergence comes from the poll itself; readPoll checks it against Git.
+          // Tracked remote upstream also serves as the unconfigured Changes base.
           yield* git(cwd, ["update-ref", "refs/remotes/origin/feature", next]);
-          snapshot = yield* readPoll();
+          const movedUpstream = yield* readPoll();
+          assert.notEqual(movedUpstream, snapshot);
+          snapshot = movedUpstream;
 
           yield* git(cwd, [
             "symbolic-ref",

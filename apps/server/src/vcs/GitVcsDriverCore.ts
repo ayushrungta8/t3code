@@ -4040,6 +4040,15 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       if (trackedBase !== null) return trackedBase;
     }
 
+    if (!configuredBaseRef && configuredBaseBranch.length === 0) {
+      const trackedRemoteBase = yield* resolveTrackedRemoteBaseRef(cwd, refName);
+      if (trackedRemoteBase !== null) {
+        // Record divergence from ahead-of-default so neither cache entry overwrites the other.
+        if (trace) trace.dependsOnRemoteOfCurrent = true;
+        if (options?.allowRemoteOfCurrent) return trackedRemoteBase;
+      }
+    }
+
     const primaryRemoteName = yield* findPrimaryRemoteName(cwd).pipe(
       Effect.orElseSucceed(() => {
         if (trace) trace.degraded = true;
@@ -4676,16 +4685,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const needsRemoteBase = upstreamRef === null || !isDefaultBranch;
       const baseFor = Effect.fnUntraced(function* (allowCurrent: boolean) {
         if (branch === null || headOid === null) return null;
+        // Tracked remote upstreams act as the Changes base when no explicit base is configured.
+        if (allowCurrent && upstream !== null && upstreamName.startsWith("refs/remotes/")) {
+          return [upstreamName, upstream.commit] as const;
+        }
         for (const name of [primaryDefault, ...DEFAULT_BASE_BRANCH_CANDIDATES]) {
           if (name === null || (name === branch && !allowCurrent)) continue;
-          if (
-            name === branch &&
-            head?.upstream.startsWith("refs/remotes/") &&
-            head.tracking !== "gone"
-          ) {
-            const commit = yield* readRefOid(head.upstream);
-            if (commit !== null) return [head.upstream, commit] as const;
-          }
           if (primaryRemote !== null) {
             const remote = `refs/remotes/${primaryRemote}/${name}`;
             const remoteHead =
@@ -4705,12 +4710,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       });
 
       let localBase: readonly [ref: string, commit: string, label?: string] | null;
-      let remoteBase: string | null;
+      let remoteBaseEntry: readonly [ref: string, commit: string] | null;
       const explicitOid =
         explicitBase !== null && isBranchRef(explicitBase) ? yield* readRefOid(explicitBase) : null;
       if (explicitBase !== null && explicitOid !== null) {
         localBase = [explicitBase, explicitOid];
-        remoteBase = needsRemoteBase ? explicitBase : null;
+        remoteBaseEntry = needsRemoteBase ? [explicitBase, explicitOid] : null;
       } else if (branch !== null && headOid !== null && explicitBase !== null) {
         // Short bases (including ones written by createWorktree) can resolve through
         // another branch's upstream before the default candidates are considered.
@@ -4726,14 +4731,27 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             ? yield* findBaseBranchForNoUpstream(cwd, branch, undefined, trace)
             : selected;
         const selectedOid = selected === null ? null : yield* readRefOid(selected.comparisonRef);
-        if (trace.degraded || (selected !== null && selectedOid === null)) return null;
+        const remoteOid =
+          !needsRemoteBase || remote === null
+            ? null
+            : remote.comparisonRef === selected?.comparisonRef
+              ? selectedOid
+              : yield* readRefOid(remote.comparisonRef);
+        if (
+          trace.degraded ||
+          (selected !== null && selectedOid === null) ||
+          (needsRemoteBase && remote !== null && remoteOid === null)
+        )
+          return null;
         localBase =
           selected && selectedOid ? [selected.comparisonRef, selectedOid, selected.baseRef] : null;
-        remoteBase = needsRemoteBase ? (remote?.comparisonRef ?? null) : null;
+        remoteBaseEntry =
+          needsRemoteBase && remote && remoteOid ? [remote.comparisonRef, remoteOid] : null;
       } else {
         localBase = yield* baseFor(true);
-        remoteBase = needsRemoteBase ? ((yield* baseFor(false))?.[0] ?? null) : null;
+        remoteBaseEntry = needsRemoteBase ? yield* baseFor(false) : null;
       }
+      const remoteBase = remoteBaseEntry?.[0] ?? null;
       const stamp = yield* encodeStatusInputs([
         gitDir,
         root,
@@ -4744,6 +4762,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         remoteNames,
         defaultBranch,
         localBase,
+        remoteBaseEntry,
         explicitBaseAlias !== null && (yield* readRefOid(explicitBaseAlias)) !== null,
         configRows.filter(([key]) => !key.startsWith("branch.") || isCurrentBranchKey(key)),
       ]).pipe(Effect.flatMap(sha256Hex));
