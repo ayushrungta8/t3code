@@ -16,6 +16,147 @@ permissions:
   contents: read
 
 jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Verify source and version
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-fork\.[1-9][0-9]*$ ]]
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          run-install: false
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: vp install --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+      - name: Prepare Android credentials
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.T3_ANDROID_GOOGLE_SERVICES_JSON }}
+          SIGNING_KEY_BASE64: ${{ secrets.T3_ANDROID_SIGNING_KEY_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.T3_ANDROID_SIGNING_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in GOOGLE_SERVICES_JSON SIGNING_KEY_BASE64 SIGNING_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing Android release secret: $name"
+              exit 1
+            fi
+          done
+          secrets_dir="$RUNNER_TEMP/t3-android-secrets"
+          install -d -m 700 "$secrets_dir"
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$secrets_dir/google-services.json"
+          printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$secrets_dir/signing.p12"
+          printf '%s\n' "$SIGNING_PASSWORD" > "$secrets_dir/signing-password"
+          chmod 600 "$secrets_dir/google-services.json" "$secrets_dir/signing.p12" "$secrets_dir/signing-password"
+      - name: Build Android Preview
+        working-directory: apps/mobile
+        env:
+          APP_VARIANT: preview
+          EXPO_NO_GIT_STATUS: '1'
+          NODE_OPTIONS: --max-old-space-size=4096
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+          T3CODE_MOBILE_UPDATES_ENABLED: '0'
+          T3CODE_ANDROID_GOOGLE_SERVICES_FILE: ${{ runner.temp }}/t3-android-secrets/google-services.json
+          T3CODE_RELAY_URL: ${{ secrets.T3_ANDROID_RELAY_URL }}
+          T3CODE_CLERK_JWT_TEMPLATE: ${{ secrets.T3_ANDROID_CLERK_JWT_TEMPLATE }}
+          T3CODE_CLERK_PUBLISHABLE_KEY: ${{ secrets.T3_ANDROID_CLERK_PUBLISHABLE_KEY }}
+          T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ secrets.T3_ANDROID_CLERK_CLI_OAUTH_CLIENT_ID }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-fork\.([1-9][0-9]*)$ ]]; then
+            echo "::error::Invalid release version: $RELEASE_VERSION"
+            exit 1
+          fi
+          major=$((10#${BASH_REMATCH[1]}))
+          minor=$((10#${BASH_REMATCH[2]}))
+          patch=$((10#${BASH_REMATCH[3]}))
+          fork=$((10#${BASH_REMATCH[4]}))
+          if (( minor > 99 || patch > 999 || fork > 999 )); then
+            echo "::error::Release version is outside the Android versionCode mapping range"
+            exit 1
+          fi
+          version_code=$((major * 100000000 + minor * 1000000 + patch * 1000 + fork))
+          if (( version_code > 2100000000 )); then
+            echo "::error::Computed Android versionCode is out of range: $version_code"
+            exit 1
+          fi
+          expected_version="$(vp exec expo config --json --type public | jq -r '.version')"
+          if [[ ! "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not read Android app version"
+            exit 1
+          fi
+          echo "ANDROID_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "ANDROID_EXPECTED_VERSION=$expected_version" >> "$GITHUB_ENV"
+          vp exec expo prebuild --clean --platform android --no-install
+          ANDROID_VERSION_CODE="$version_code" node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const path = "android/app/build.gradle";
+          const source = readFileSync(path, "utf8");
+          const updated = source.replace(/versionCode\s+\d+/, `versionCode ${process.env.ANDROID_VERSION_CODE}`);
+          if (updated === source) throw new Error("Could not update Android versionCode");
+          writeFileSync(path, updated);
+          JS
+          cd android
+          ./gradlew --no-daemon --max-workers=2 :app:assembleRelease
+      - name: Sign and verify Android APK
+        working-directory: apps/mobile
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          SIGNING_KEY: ${{ runner.temp }}/t3-android-secrets/signing.p12
+          SIGNING_PASSWORD_FILE: ${{ runner.temp }}/t3-android-secrets/signing-password
+          VERSION_CODE: ${{ env.ANDROID_VERSION_CODE }}
+          EXPECTED_VERSION: ${{ env.ANDROID_EXPECTED_VERSION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          build_tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$build_tools/apksigner"
+          test -x "$build_tools/aapt"
+          output_dir="$RUNNER_TEMP/android-release"
+          mkdir -p "$output_dir"
+          apk="$output_dir/T3-Code-${RELEASE_VERSION}-android.apk"
+          unsigned="$(find android/app/build/outputs/apk/release -maxdepth 1 -name 'app-release.apk' -print -quit)"
+          test -n "$unsigned"
+          "$build_tools/apksigner" sign \
+            --ks "$SIGNING_KEY" \
+            --ks-type PKCS12 \
+            --ks-key-alias t3-private \
+            --ks-pass "file:$SIGNING_PASSWORD_FILE" \
+            --key-pass "file:$SIGNING_PASSWORD_FILE" \
+            --out "$apk" "$unsigned"
+          "$build_tools/apksigner" verify --print-certs "$apk" > "$output_dir/apksigner-verify.txt"
+          cat "$output_dir/apksigner-verify.txt"
+          grep -Fq "certificate SHA-256 digest: 320c4b2bbc14e1ff6fb9a71402fae4431c15772351f0b084a65ac7619473b5a8" "$output_dir/apksigner-verify.txt"
+          badging="$("$build_tools/aapt" dump badging "$apk")"
+          grep -Fq "package: name='com.t3tools.t3code.preview' versionCode='${VERSION_CODE}' versionName='${EXPECTED_VERSION}'" <<<"$badging"
+          grep -Fq "native-code: 'arm64-v8a'" <<<"$badging"
+          (cd "$output_dir" && sha256sum "T3-Code-${RELEASE_VERSION}-android.apk" > SHA256SUMS-android.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: t3code-android-${{ inputs.release_version }}-${{ inputs.source_sha }}
+          path: |
+            ${{ runner.temp }}/android-release/*.apk
+            ${{ runner.temp }}/android-release/SHA256SUMS-android.txt
+          if-no-files-found: error
+
   package:
     runs-on: macos-26
     timeout-minutes: 60
