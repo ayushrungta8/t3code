@@ -101,6 +101,29 @@ const failedRun = (stderr: string): RunOutput => ({
   stderrInvalidUtf8: false,
 });
 
+const attachmentImport = (baseDir: string, entryName: string, name: string, contents: string) => {
+  const { keyPath, vaultPath } = paths(baseDir);
+  const filePath = NodePath.join(baseDir, `attachment-${process.pid}-${name}`);
+  NodeFS.writeFileSync(filePath, contents);
+  const result = NodeChildProcess.spawnSync(
+    "keepassxc-cli",
+    [
+      "attachment-import",
+      "-q",
+      "--no-password",
+      "-k",
+      keyPath,
+      vaultPath,
+      entryName,
+      name,
+      filePath,
+    ],
+    { encoding: "utf8" },
+  );
+  NodeFS.rmSync(filePath, { force: true });
+  assert.strictEqual(result.status, 0, result.stderr);
+};
+
 const exportXml = (baseDir: string): string => {
   const { keyPath, vaultPath } = paths(baseDir);
   const result = NodeChildProcess.spawnSync(
@@ -289,7 +312,7 @@ it.live.skipIf(!hasKeepassxc)(
   () =>
     withTempDir((baseDir) =>
       Effect.gen(function* () {
-        let mode: "pass" | "failImport" | "tamper" = "pass";
+        let mode: "pass" | "failImport" | "tamper" | "corruptOther" = "pass";
         const wrap: RunnerWrap = (input, real) => {
           const isImport =
             (input.command === CLI_NAME && input.args[0] === "import") ||
@@ -309,6 +332,17 @@ it.live.skipIf(!hasKeepassxc)(
               stdin: input.stdin.replaceAll("FAKE_NEW_SECRET", "FAKE_TAMPERED_SECRET"),
             });
           }
+          if (
+            mode === "corruptOther" &&
+            isImport &&
+            input.stdin !== undefined &&
+            input.stdin.includes("FAKE_OTHER_SECRET")
+          ) {
+            return real.run({
+              ...input,
+              stdin: input.stdin.replaceAll("FAKE_OTHER_SECRET", "FAKE_CORRUPTED_OTHER"),
+            });
+          }
           return real.run(input);
         };
         yield* Effect.gen(function* () {
@@ -316,6 +350,10 @@ it.live.skipIf(!hasKeepassxc)(
           const created = yield* store.create(
             baseFields({ name: "Original", secret: "FAKE_OLD_SECRET" }),
           );
+          const other = yield* store.create(
+            baseFields({ name: "Other", secret: "FAKE_OTHER_SECRET" }),
+          );
+          const originalEntries = yield* store.list();
           const vaultPath = paths(baseDir).vaultPath;
           const originalBytes = NodeFS.readFileSync(vaultPath);
 
@@ -335,10 +373,45 @@ it.live.skipIf(!hasKeepassxc)(
           assert.strictEqual(verifyFailure.reason, "write_failed");
           assert.deepStrictEqual(NodeFS.readFileSync(vaultPath), originalBytes);
           assert.deepStrictEqual(listPartials(baseDir), []);
-          assert.deepStrictEqual(yield* store.list(), [created]);
+          assert.deepStrictEqual(yield* store.list(), originalEntries);
+
+          mode = "corruptOther";
+          const otherFailure = yield* store
+            .update(created.id, baseFields({ name: "Changed", secret: "FAKE_NEW_SECRET" }))
+            .pipe(Effect.flip);
+          assert.strictEqual(otherFailure.reason, "write_failed");
+          assert.deepStrictEqual(NodeFS.readFileSync(vaultPath), originalBytes);
+          assert.deepStrictEqual(listPartials(baseDir), []);
+          assert.deepStrictEqual(yield* store.list(), originalEntries);
+          assert.strictEqual((yield* store.findByName(other.name)).secret, "FAKE_OTHER_SECRET");
         }).pipe(Effect.provide(makeStoreLayer(baseDir, wrap)));
       }),
     ),
+);
+
+it.live.skipIf(!hasKeepassxc)("an attachment added with keepassxc-cli survives an edit", () =>
+  withTempDir((baseDir) =>
+    Effect.gen(function* () {
+      const store = yield* VaultStore.VaultStore;
+      const created = yield* store.create(
+        baseFields({ name: "With Attachment", secret: "FAKE_OLD_SECRET" }),
+      );
+      attachmentImport(baseDir, created.name, "note.txt", "FAKE attachment contents");
+      const tagged = yield* store.findByName(created.name);
+      yield* store.update(tagged.id, {
+        name: tagged.name,
+        username: tagged.username,
+        url: tagged.url,
+        secret: "FAKE_NEW_SECRET",
+        notes: tagged.notes,
+        projectIds: tagged.projectIds,
+      });
+      const raw = exportXml(baseDir);
+      assert.include(raw, "<Key>note.txt</Key>");
+      assert.include(raw, 'Ref="');
+      assert.strictEqual((yield* store.findByName(created.name)).secret, "FAKE_NEW_SECRET");
+    }).pipe(Effect.provide(makeStoreLayer(baseDir))),
+  ),
 );
 
 it.live.skipIf(!hasKeepassxc)(

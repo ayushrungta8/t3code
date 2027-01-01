@@ -284,6 +284,31 @@ const sameEntry = (left: VaultEntry, right: VaultEntry): boolean =>
   left.updatedAt === right.updatedAt &&
   sameProjectIds(left.projectIds, right.projectIds);
 
+interface EntrySnapshot {
+  readonly strings: ReadonlyArray<string>;
+  readonly attachments: ReadonlyArray<string>;
+}
+
+const entrySnapshot = (entry: XmlNode): EntrySnapshot => ({
+  strings: directElements(entry, "String")
+    .map(
+      (stringNode) =>
+        `${textContent(directElement(stringNode, "Key"))}\u0000${textContent(directElement(stringNode, "Value"))}`,
+    )
+    .sort(),
+  attachments: directElements(entry, "Binary")
+    .map((binaryNode) => {
+      const key = textContent(directElement(binaryNode, "Key"));
+      const value = directElement(binaryNode, "Value");
+      const ref = value?.[":@"]?.["@_Ref"] ?? "";
+      return `${key}\u0000${ref}`;
+    })
+    .sort(),
+});
+
+const sameStringList = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+
 const sameUuidSet = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean => {
   const a = new Set(left);
   const b = new Set(right);
@@ -615,6 +640,11 @@ const make = Effect.gen(function* () {
     expected: { readonly entry: VaultEntry | null; readonly removedId: string },
   ) {
     const xml = serializeXml(tree);
+    const intendedSnapshots = new Map(
+      collectEntries(tree, { skipRecycleBin: false }).map(
+        (located) => [located.uuid, entrySnapshot(located.node)] as const,
+      ),
+    );
     const partial = yield* partialPath();
     const cleanup = fileSystem.remove(partial, { force: true }).pipe(Effect.ignore);
     yield* Effect.gen(function* () {
@@ -634,6 +664,27 @@ const make = Effect.gen(function* () {
         (located) => located.uuid,
       );
       if (!sameUuidSet(intendedIds, actualIds)) return yield* fail("write_failed");
+      const actualSnapshots = new Map(
+        collectEntries(partialTree, { skipRecycleBin: false }).map(
+          (located) => [located.uuid, entrySnapshot(located.node)] as const,
+        ),
+      );
+      for (const [uuid, before] of intendedSnapshots) {
+        const after = actualSnapshots.get(uuid);
+        if (after === undefined) return yield* fail("write_failed");
+        if (expected.entry !== null && uuid === expected.entry.id) {
+          if (!sameStringList(before.attachments, after.attachments)) {
+            return yield* fail("write_failed");
+          }
+          continue;
+        }
+        if (
+          !sameStringList(before.strings, after.strings) ||
+          !sameStringList(before.attachments, after.attachments)
+        ) {
+          return yield* fail("write_failed");
+        }
+      }
       if (expected.entry === null) {
         const remaining = collectEntries(partialTree, { skipRecycleBin: true }).some(
           (located) => located.uuid === expected.removedId,
