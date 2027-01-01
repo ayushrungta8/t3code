@@ -2167,6 +2167,17 @@ export const OrchestrationV2SecretRequestField = Schema.Struct({
 });
 export type OrchestrationV2SecretRequestField = typeof OrchestrationV2SecretRequestField.Type;
 
+/** What a vault card asks about, and whether the user types a value on it. */
+export const OrchestrationV2SecretRequestVault = Schema.Struct({
+  action: Schema.Literals(["use", "save"]),
+  name: TrimmedNonEmptyString,
+  project: Schema.optional(ProjectId),
+  replaces: Schema.optional(Schema.Boolean),
+  file: Schema.optional(Schema.String),
+  input: Schema.Boolean,
+});
+export type OrchestrationV2SecretRequestVault = typeof OrchestrationV2SecretRequestVault.Type;
+
 const OrchestrationV2SecretRequestFields = {
   type: Schema.Literal("secret_request"),
   label: TrimmedNonEmptyString,
@@ -2175,6 +2186,7 @@ const OrchestrationV2SecretRequestFields = {
   placeholder: Schema.optional(Schema.String),
   delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
   fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
+  vault: Schema.optional(OrchestrationV2SecretRequestVault),
   secretStatus: OrchestrationV2SecretRequestStatus,
 } as const;
 
@@ -4472,6 +4484,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     placeholder: Schema.optional(Schema.String),
     delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
+    vault: Schema.optional(OrchestrationV2SecretRequestVault),
     secretStatus: OrchestrationV2SecretRequestStatus,
   }),
   /** Internal so no client can mark a report sent without it being stored and sent. */

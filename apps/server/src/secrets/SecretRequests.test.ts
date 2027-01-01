@@ -16,7 +16,10 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2SecretRequestVault,
+  OrchestrationV2ServerCommand,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { SecretProviderKind } from "@t3tools/contracts/settings";
@@ -128,6 +131,7 @@ const withService = <A, E>(
       readonly label: string;
       readonly optional?: boolean;
     }>;
+    readonly vault?: OrchestrationV2SecretRequestVault;
     readonly directory?: string;
     readonly runStatus?: "running" | "completed";
     readonly failedRecords?: number;
@@ -394,6 +398,7 @@ const withService = <A, E>(
           url: "https://github.com/settings/tokens",
           ...(options.delivery === undefined ? {} : { delivery: options.delivery }),
           ...(options.fields === undefined ? {} : { fields: options.fields }),
+          ...(options.vault === undefined ? {} : { vault: options.vault }),
           secretStatus: "pending",
         },
       });
@@ -839,3 +844,126 @@ it.effect("a pasted secret goes straight to an owner-only file, with no card", (
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+const SECRET_REF_TTL_MS = 24 * 60 * 60 * 1000;
+
+it.effect(
+  "vault approval cards accept approve, save cards accept one typed value, and mismatches are rejected",
+  () =>
+    Effect.gen(function* () {
+      const approvalCard: OrchestrationV2SecretRequestVault = {
+        action: "use",
+        name: "GitHub",
+        project: projectId,
+        input: false,
+      };
+      yield* withService(
+        ({ service, storedValues, dispatched }) =>
+          Effect.gen(function* () {
+            const refusedSave = yield* service
+              .answer({
+                threadId,
+                turnItemId,
+                answer: { type: "save", secret: "FAKE_NOT_ALLOWED" },
+              })
+              .pipe(Effect.flip);
+            assert.equal(refusedSave.reason, "fields_mismatch");
+            const refusedReference = yield* service
+              .answer({
+                threadId,
+                turnItemId,
+                answer: {
+                  type: "reference",
+                  reference: { provider: vault, reference: "fake://github/token" },
+                },
+              })
+              .pipe(Effect.flip);
+            assert.equal(refusedReference.reason, "fields_mismatch");
+            assert.equal(dispatched.length, 0);
+            assert.deepEqual(yield* storedValues, []);
+
+            yield* service.answer({ threadId, turnItemId, answer: { type: "approve" } });
+            const record = firstSecretRecord(dispatched);
+            assert.include(record, { secretStatus: "saved" });
+            assert.deepStrictEqual(
+              JSON.parse(JSON.stringify(record.vault)),
+              JSON.parse(JSON.stringify(approvalCard)),
+            );
+            assert.deepEqual(yield* storedValues, []);
+            assert.notInclude(JSON.stringify(dispatched), "FAKE_NOT_ALLOWED");
+          }),
+        { vault: approvalCard },
+      );
+
+      const inputCard: OrchestrationV2SecretRequestVault = {
+        action: "save",
+        name: "API key",
+        project: projectId,
+        input: true,
+      };
+      yield* withService(
+        ({ service, storedValues, dispatched }) =>
+          Effect.gen(function* () {
+            const refusedApprove = yield* service
+              .answer({ threadId, turnItemId, answer: { type: "approve" } })
+              .pipe(Effect.flip);
+            assert.equal(refusedApprove.reason, "fields_mismatch");
+            assert.equal(dispatched.length, 0);
+
+            yield* service.answer({
+              threadId,
+              turnItemId,
+              answer: { type: "save", secret: "FAKE_VAULT_SAVE" },
+            });
+            const record = firstSecretRecord(dispatched);
+            assert.include(record, { secretStatus: "saved" });
+            assert.deepStrictEqual(
+              JSON.parse(JSON.stringify(record.vault)),
+              JSON.parse(JSON.stringify(inputCard)),
+            );
+            assert.notInclude(JSON.stringify(dispatched), "FAKE_VAULT_SAVE");
+            const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
+            assert.equal(yield* service.consume({ ref, projectId }), "FAKE_VAULT_SAVE");
+            assert.isFalse(
+              (yield* storedValues).some((value) => value.includes("FAKE_VAULT_SAVE")),
+            );
+          }),
+        { vault: inputCard },
+      );
+
+      yield* withService(
+        ({ service, dispatched }) =>
+          Effect.gen(function* () {
+            const refused = yield* service
+              .answer({ threadId, turnItemId, answer: { type: "approve" } })
+              .pipe(Effect.flip);
+            assert.equal(refused.reason, "fields_mismatch");
+            assert.equal(dispatched.length, 0);
+          }),
+        {},
+      );
+    }),
+);
+
+it.effect("server-issued refs are one-use, project-bound, and expire after the ref TTL", () => {
+  const issuedAt = 2_000_000;
+  return withService(({ service }) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(issuedAt);
+      const ref = yield* service.issueRef({ projectId, value: "FAKE_ISSUED_SECRET" });
+      assert.match(ref, /^secret-ref:[0-9a-f]{32}$/);
+      const wrongProject = yield* service
+        .consume({ ref, projectId: ProjectId.make("project-2") })
+        .pipe(Effect.flip);
+      assert.equal(wrongProject.reason, "ref_unavailable");
+      assert.equal(yield* service.consume({ ref, projectId }), "FAKE_ISSUED_SECRET");
+      const reused = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
+      assert.equal(reused.reason, "ref_unavailable");
+
+      const expiring = yield* service.issueRef({ projectId, value: "FAKE_EXPIRING_SECRET" });
+      yield* TestClock.setTime(issuedAt + SECRET_REF_TTL_MS + 1);
+      const expired = yield* service.consume({ ref: expiring, projectId }).pipe(Effect.flip);
+      assert.equal(expired.reason, "ref_expired");
+    }),
+  );
+});

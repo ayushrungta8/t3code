@@ -27,6 +27,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -85,6 +86,11 @@ export class SecretRequests extends Context.Service<
       readonly ref: SecretRef;
       readonly projectId: ProjectId;
     }) => Effect.Effect<string, SecretRequestError>;
+    /** Stores a server-supplied value behind a fresh one-use ref, with the same TTL and sweep. */
+    readonly issueRef: (input: {
+      readonly projectId: ProjectId;
+      readonly value: string;
+    }) => Effect.Effect<SecretRef, SecretRequestError>;
     /** Moves a saved `file` request's values to owner-only files, one per field. */
     readonly saveToFile: (input: {
       readonly threadId: ThreadId;
@@ -111,6 +117,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const resolver = yield* SecretResolver.SecretResolver;
+  const random = yield* SecureRandom.SecureRandom;
   // Beside the store's own files so the same owner-only directory and cleanup rules apply.
   const filesDir = store.directory === undefined ? undefined : path.join(store.directory, "files");
 
@@ -183,14 +190,39 @@ const make = Effect.gen(function* () {
     if (run === undefined || ThreadManagementService.isTerminalRunStatus(run.status)) {
       return yield* new SecretRequestError({ reason: "agent_stopped" });
     }
+    const answerType = input.answer.type;
+    const vaultCard = item.vault;
+    if (vaultCard === undefined) {
+      if (answerType === "approve") {
+        return yield* new SecretRequestError({ reason: "fields_mismatch" });
+      }
+    } else {
+      if (answerType === "reference") {
+        return yield* new SecretRequestError({ reason: "fields_mismatch" });
+      }
+      if (vaultCard.input) {
+        if ((answerType !== "save" && answerType !== "decline") || item.fields !== undefined) {
+          return yield* new SecretRequestError({ reason: "fields_mismatch" });
+        }
+      } else if (answerType !== "approve" && answerType !== "decline") {
+        return yield* new SecretRequestError({ reason: "fields_mismatch" });
+      }
+    }
+    const approved = answerType === "approve";
+    const declined = answerType === "decline";
     // Overwrite before recording under answerLock so retries replace stale values from failed attempts.
     const values =
-      input.answer.type === "decline"
+      declined || approved
         ? undefined
-        : input.answer.type === "reference" && item.fields === undefined
+        : answerType === "reference" && item.fields === undefined
           ? [[undefined, yield* readReference(input.answer.reference)] as const]
-          : (answerValues(item, input.answer) ??
-            (yield* new SecretRequestError({ reason: "fields_mismatch" })));
+          : (answerValues(
+              item,
+              input.answer as Exclude<
+                typeof input.answer,
+                { readonly type: "decline" | "approve" }
+              >,
+            ) ?? (yield* new SecretRequestError({ reason: "fields_mismatch" })));
     const removeField = (field: FieldName) =>
       refFor(input.threadId, item.id, field).pipe(
         Effect.flatMap((ref) => store.remove(storeName(ref))),
@@ -198,9 +230,9 @@ const make = Effect.gen(function* () {
           (error) => new SecretRequestError({ reason: "store_failed", cause: error }),
         ),
       );
-    if (values === undefined) {
+    if (declined) {
       yield* Effect.forEach(fieldNames(item), removeField);
-    } else {
+    } else if (values !== undefined) {
       const savedAt = yield* Clock.currentTimeMillis;
       const answeredFields = new Set(values.map(([field]) => field));
       const omittedFields = fieldNames(item).filter((field) => !answeredFields.has(field));
@@ -228,7 +260,7 @@ const make = Effect.gen(function* () {
         yield* Effect.forEach(omittedFields, removeField);
       }).pipe(Effect.onError(() => removeAnswered(input.threadId, item)));
     }
-    const secretStatus = values === undefined ? "declined" : "saved";
+    const secretStatus = declined ? "declined" : "saved";
     yield* threadManagement
       .dispatch({
         type: "secret_request.record",
@@ -243,6 +275,7 @@ const make = Effect.gen(function* () {
         ...(item.placeholder === undefined ? {} : { placeholder: item.placeholder }),
         ...(item.delivery === undefined ? {} : { delivery: item.delivery }),
         ...(item.fields === undefined ? {} : { fields: item.fields }),
+        ...(item.vault === undefined ? {} : { vault: item.vault }),
         secretStatus,
       })
       .pipe(
@@ -426,6 +459,29 @@ const make = Effect.gen(function* () {
     }).pipe(consumeLock.withPermits(1));
   });
 
+  const issueRef: SecretRequests["Service"]["issueRef"] = Effect.fn("SecretRequests.issueRef")(
+    function* (input) {
+      const tag = yield* random
+        .randomBytes(16)
+        .pipe(
+          Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })),
+        );
+      const ref = SecretRef.make(`${SECRET_REF_PREFIX}${Hex.encode(tag)}`);
+      const savedAt = yield* Clock.currentTimeMillis;
+      const encoded = yield* encodeStored({
+        projectId: input.projectId,
+        value: input.value,
+        savedAt,
+      }).pipe(Effect.orDie);
+      yield* store
+        .set(storeName(ref), new TextEncoder().encode(encoded))
+        .pipe(
+          Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })),
+        );
+      return ref;
+    },
+  );
+
   const sweepExpired = Effect.gen(function* () {
     if (store.directory === undefined) return;
     const now = yield* Clock.currentTimeMillis;
@@ -472,7 +528,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return SecretRequests.of({ answer, savedRef, consume, saveToFile, savePasted });
+  return SecretRequests.of({ answer, savedRef, consume, issueRef, saveToFile, savePasted });
 });
 
 export const layer = Layer.effect(SecretRequests, make);
