@@ -16,7 +16,7 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { VaultEntry } from "@t3tools/contracts/vault";
 import { part, plural, T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, View } from "react-native";
+import { Keyboard, Platform, Pressable, View } from "react-native";
 
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -26,6 +26,9 @@ import { Notice } from "../../components/ui/Notice";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+
+// SwiftKey autocorrects despite autoCorrect={false}; it respects a visible password.
+const EXACT_TEXT_KEYBOARD = Platform.OS === "android" ? "visible-password" : "default";
 
 export interface VaultProjectOption {
   readonly id: ProjectId;
@@ -337,6 +340,7 @@ export function VaultEntryEditor(props: {
               maxLength={VAULT_ENTRY_LIMITS.secret}
               autoComplete="off"
               autoCapitalize="none"
+              keyboardType={EXACT_TEXT_KEYBOARD}
               autoCorrect={false}
               spellCheck={false}
               textContentType="none"
@@ -410,6 +414,7 @@ export function VaultEntryEditor(props: {
               maxLength={VAULT_ENTRY_LIMITS.username}
               autoComplete="off"
               autoCapitalize="none"
+              keyboardType={EXACT_TEXT_KEYBOARD}
               autoCorrect={false}
               spellCheck={false}
             />
