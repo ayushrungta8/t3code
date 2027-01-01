@@ -18,6 +18,11 @@ import {
   secretRequestPrivacyLabel,
   secretRequestPrivacyNote,
   secretRequestReference,
+  secretRequestVaultApproveLabel,
+  secretRequestVaultDeclineLabel,
+  secretRequestVaultFileLabel,
+  secretRequestVaultProjectLabel,
+  secretRequestVaultReplacesLabel,
   configuredSecretSources,
   type SecretRequestItem,
   type SecretRequestReply,
@@ -174,6 +179,9 @@ function SecretRequestCard(props: {
   if (item.type !== "secret_request") return null;
   const display = secretRequestDisplay(item, visibility, m);
   if (display.kind === "pending") {
+    if (item.vault !== undefined && !item.vault.input) {
+      return <PendingVaultApproval environmentId={props.environmentId} item={item} />;
+    }
     return <PendingSecretRequest environmentId={props.environmentId} item={item} />;
   }
   return (
@@ -187,6 +195,73 @@ function SecretRequestCard(props: {
       }
       label={`${textDirectionIsolate(item.label)}${item.label}${POP_DIRECTIONAL_ISOLATE} · ${display.label}`}
     />
+  );
+}
+
+function PendingVaultApproval(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const { item } = props;
+  const vault = item.vault;
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  if (vault === undefined) return null;
+
+  const send = async (reply: "approve" | "decline") => {
+    const input = secretRequestAnswerInput(item, { type: reply });
+    if (input === null || inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setError(null);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.answerSecretRequest,
+      { environmentId: props.environmentId, input },
+      answerOptions,
+    ).finally(() => {
+      inFlight.current = false;
+      setSubmitting(false);
+    });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    setError(secretRequestFailureMessage(squashAtomCommandFailure(result), mNow));
+  };
+
+  return (
+    <Card>
+      <RequestTitle title={item.label} detail={item.reason} singleLine />
+      <View layout={{ gap: 6 }}>
+        {vault.project !== undefined ? (
+          <RequestNote>{secretRequestVaultProjectLabel(vault.project, m)}</RequestNote>
+        ) : null}
+        {vault.action === "save" && vault.file !== undefined ? (
+          <Text fontSize={12} color={theme.muted}>
+            {secretRequestVaultFileLabel(vault.file, m)}
+          </Text>
+        ) : null}
+        {vault.action === "save" && vault.replaces === true ? (
+          <RequestNote>{secretRequestVaultReplacesLabel(m)}</RequestNote>
+        ) : null}
+      </View>
+      <RequestError message={error} />
+      <Button
+        label={secretRequestVaultApproveLabel(m)}
+        tone="primary"
+        fullWidth
+        disabled={submitting}
+        onPress={() => void send("approve")}
+      />
+      <Button
+        label={secretRequestVaultDeclineLabel(m)}
+        tone="text"
+        compact
+        disabled={submitting}
+        onPress={() => void send("decline")}
+      />
+    </Card>
   );
 }
 
@@ -218,7 +293,7 @@ function PendingSecretRequest(props: {
   const canUseReferences = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   // A reference answers one value, so a card with fields is always typed.
   const sources =
-    multiple || !canUseReferences || !supportsReferences
+    multiple || item.vault !== undefined || !canUseReferences || !supportsReferences
       ? NO_SOURCES
       : configuredSecretSources(secretProviders, m);
   const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);

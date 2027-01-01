@@ -10,6 +10,11 @@ import {
   secretRequestReference,
   configuredSecretSources,
   secretRequestValue,
+  secretRequestVaultApproveLabel,
+  secretRequestVaultDeclineLabel,
+  secretRequestVaultFileLabel,
+  secretRequestVaultProjectLabel,
+  secretRequestVaultReplacesLabel,
   type SecretRequestInput,
   type SecretRequestItem,
   type SecretRequestReply,
@@ -78,6 +83,9 @@ export function SecretRequestCard(props: {
         }
       />
     );
+  }
+  if (item.vault !== undefined && !item.vault.input) {
+    return <PendingVaultApprovalForm environmentId={props.environmentId} item={item} />;
   }
   return <PendingSecretRequestForm environmentId={props.environmentId} item={item} />;
 }
@@ -161,7 +169,7 @@ function PendingSecretRequestForm(props: {
   const multiple = item.fields !== undefined;
   // A reference answers one value, so a card with fields is always typed.
   const configuredSources = useSecretRequestSources(props.environmentId);
-  const sources = multiple ? NO_SOURCES : configuredSources;
+  const sources = multiple || item.vault !== undefined ? NO_SOURCES : configuredSources;
   const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);
   const source = sources.find((candidate) => candidate.id === sourceId) ?? null;
   const [values, setValues] = useState<Readonly<Record<string, string>>>({});
@@ -404,6 +412,115 @@ function PendingSecretRequestForm(props: {
             {error}
           </p>
         ) : null}
+      </div>
+    </form>
+  );
+}
+
+function PendingVaultApprovalForm(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+}) {
+  const { item } = props;
+  const vault = item.vault;
+  const messages = useMessages();
+  const errorId = useId();
+  const answer = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "answer vault request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  if (vault === undefined) return null;
+
+  const send = async (reply: "approve" | "decline") => {
+    const input = secretRequestAnswerInput(item, { type: reply });
+    if (input === null || inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setError(null);
+    const result = await answer({ environmentId: props.environmentId, input }).finally(() => {
+      inFlight.current = false;
+      setSubmitting(false);
+    });
+    if (result._tag === "Success") return;
+    if (!isAtomCommandInterrupted(result)) {
+      Function.pipe(
+        squashAtomCommandFailure(result),
+        (failure) => secretRequestFailureMessage(failure, messages),
+        setError,
+      );
+    }
+  };
+
+  const reason = secretRequestReasonParts(item);
+  return (
+    <form
+      data-v2-item-type={item.type}
+      className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card p-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send("approve");
+      }}
+      autoComplete="off"
+    >
+      <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5 py-1.5">
+        <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-warning" />
+        <p
+          dir={textDirection(item.label)}
+          className="flex-1 truncate text-sm font-medium text-foreground"
+        >
+          {item.label}
+        </p>
+      </div>
+      <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
+        {reason.before !== "" || reason.link !== null ? (
+          <p
+            dir={textDirection(item.reason)}
+            className="min-w-0 px-1 text-sm wrap-anywhere whitespace-pre-line text-muted-foreground"
+          >
+            {reason.before}
+            {reason.link !== null ? (
+              <HostLink href={reason.link.href} host={reason.link.host} />
+            ) : null}
+            {reason.after}
+          </p>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-1 px-1 text-xs text-muted-foreground">
+          {vault.project !== undefined ? (
+            <p className="wrap-anywhere">
+              {secretRequestVaultProjectLabel(vault.project, messages)}
+            </p>
+          ) : null}
+          {vault.action === "save" && vault.file !== undefined ? (
+            <p className="font-mono wrap-anywhere">
+              {secretRequestVaultFileLabel(vault.file, messages)}
+            </p>
+          ) : null}
+          {vault.action === "save" && vault.replaces === true ? (
+            <p>{secretRequestVaultReplacesLabel(messages)}</p>
+          ) : null}
+        </div>
+        {error !== null ? (
+          <p id={errorId} role="alert" className="px-1 text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          <Button type="submit" disabled={submitting}>
+            {secretRequestVaultApproveLabel(messages)}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            disabled={submitting}
+            onClick={() => void send("decline")}
+          >
+            {secretRequestVaultDeclineLabel(messages)}
+          </Button>
+        </div>
       </div>
     </form>
   );

@@ -12,6 +12,8 @@ import {
   secretForUrlOrSaved,
   secretRequestAnswerInput,
   secretRequestDisplay,
+  secretRequestInputs,
+  secretRequestPrivacyLabel,
   secretRequestFailureMessage,
   secretRequestLink,
   secretRequestPrivacyNote,
@@ -75,6 +77,59 @@ describe("secretRequestAnswerInput", () => {
     // An unset field named like an Object.prototype member is empty, not that member.
     const named = { ...single, fields: [{ name: "constructor", label: "Key" }] } as const;
     expect(secretRequestAnswerInput(named as never, { type: "save", values: {} })).toBe(null);
+  });
+});
+
+describe("vault secret requests", () => {
+  const base = { id: "item", threadId: "thread", label: "API key", reason: "Needs it." };
+  const approval = {
+    ...base,
+    vault: { action: "use", name: "API key", project: "project-1", input: false },
+  } as const;
+  const saveInput = {
+    ...base,
+    vault: { action: "save", name: "API key", project: "project-1", input: true },
+  } as const;
+
+  it("answers approval cards only with approve or decline, and save cards with save", () => {
+    expect(secretRequestInputs(approval as never)).toEqual([]);
+    expect(secretRequestAnswerInput(approval as never, { type: "approve" })).toEqual({
+      threadId: "thread",
+      turnItemId: "item",
+      answer: { type: "approve" },
+    });
+    expect(
+      secretRequestAnswerInput(approval as never, { type: "save", values: { "": "secret" } }),
+    ).toBe(null);
+    expect(secretRequestAnswerInput(saveInput as never, { type: "approve" })).toBe(null);
+    expect(secretRequestInputs(saveInput as never)).toHaveLength(1);
+    expect(
+      secretRequestAnswerInput(saveInput as never, { type: "save", values: { "": " FAKE " } })
+        ?.answer,
+    ).toEqual({ type: "save", secret: "FAKE" });
+    expect(secretRequestAnswerInput(base as never, { type: "approve" })).toBe(null);
+  });
+
+  it("uses vault wording for privacy and outcomes", () => {
+    expect(secretRequestPrivacyLabel(approval as never)).toBe("Saved to your vault");
+    expect(
+      secretRequestDisplay(
+        { secretStatus: "saved", vault: { action: "save", name: "API key", input: true } } as never,
+        "local",
+      ),
+    ).toMatchObject({
+      outcome: "saved",
+      label: "Saved to your vault",
+    });
+    expect(
+      secretRequestDisplay(
+        { secretStatus: "saved", vault: { action: "use", name: "API key", input: false } } as never,
+        "local",
+      ),
+    ).toMatchObject({
+      outcome: "saved",
+      label: "Approved",
+    });
   });
 });
 

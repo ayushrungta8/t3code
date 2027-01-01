@@ -28,13 +28,26 @@ export type SecretRequestItem = Extract<
   { readonly type: "secret_request" }
 >;
 
+export const secretRequestVaultSavedLabel = (resolve: M = mSource) =>
+  resolve(msg("Saved to your vault"));
+export const secretRequestVaultApproveLabel = (resolve: M = mSource) => resolve(msg("Approve"));
+export const secretRequestVaultDeclineLabel = (resolve: M = mSource) => resolve(msg("Decline"));
+export const secretRequestVaultReplacesLabel = (resolve: M = mSource) =>
+  resolve(msg("Replaces the saved entry"));
+export const secretRequestVaultProjectLabel = (project: string, resolve: M = mSource) =>
+  resolve(msg`Project ${{ project }}`);
+export const secretRequestVaultFileLabel = (file: string, resolve: M = mSource) =>
+  resolve(msg`File ${{ file }}`);
+
 export const secretRequestPrivacyLabel = (
-  item: Pick<SecretRequestItem, "delivery">,
+  item: Pick<SecretRequestItem, "delivery" | "vault">,
   resolve: M = mSource,
 ) =>
-  item.delivery === "file"
-    ? resolve(msg("Agent access for 24h"))
-    : resolve(msg("Hidden from agent"));
+  item.vault !== undefined
+    ? secretRequestVaultSavedLabel(resolve)
+    : item.delivery === "file"
+      ? resolve(msg("Agent access for 24h"))
+      : resolve(msg("Hidden from agent"));
 
 /** A `file` request lets the agent's commands read the value, so its card must not promise more. */
 export const secretRequestPrivacyNote = (
@@ -66,9 +79,10 @@ export interface SecretRequestInput {
 }
 
 export function secretRequestInputs(
-  item: Pick<SecretRequestItem, "label" | "placeholder" | "fields">,
+  item: Pick<SecretRequestItem, "label" | "placeholder" | "fields" | "vault">,
   resolve: M = mSource,
 ): ReadonlyArray<SecretRequestInput> {
+  if (item.vault !== undefined && !item.vault.input) return [];
   if (item.fields === undefined) {
     return [
       {
@@ -203,7 +217,7 @@ const PENDING_DISPLAY: SecretRequestDisplay = { kind: "pending" };
  * thread (a fork) can only be answered where it was asked.
  */
 export function secretRequestDisplay(
-  item: Pick<SecretRequestItem, "secretStatus">,
+  item: Pick<SecretRequestItem, "secretStatus" | "vault">,
   visibility: "local" | "inherited" | "synthetic",
   resolve: M = mSource,
 ): SecretRequestDisplay {
@@ -219,7 +233,12 @@ export function secretRequestDisplay(
       return {
         kind: "answered",
         outcome: "saved",
-        label: resolve(msg("Saved securely and kept private")),
+        label:
+          item.vault?.action === "save"
+            ? secretRequestVaultSavedLabel(resolve)
+            : item.vault?.action === "use"
+              ? resolve(msg("Approved"))
+              : resolve(msg("Saved securely and kept private")),
       };
     case "declined":
       return { kind: "answered", outcome: "declined", label: resolve(msg("Declined")) };
@@ -421,15 +440,23 @@ export type SecretRequestReply =
   | { readonly type: "save"; readonly values: Readonly<Record<string, string>> }
   /** Single-value cards only: the server reads it through `source`. */
   | { readonly type: "reference"; readonly source: SecretRequestSource; readonly reference: string }
+  | { readonly type: "approve" }
   | { readonly type: "decline" };
 
 /** Null until every required input (and at least one) has a value, or while a reference is not `source`'s syntax. */
 export function secretRequestAnswerInput(
-  item: Pick<SecretRequestItem, "id" | "threadId" | "label" | "placeholder" | "fields">,
+  item: Pick<SecretRequestItem, "id" | "threadId" | "label" | "placeholder" | "fields" | "vault">,
   answer: SecretRequestReply,
 ): SecretRequestAnswerInput | null {
   const base = { threadId: item.threadId, turnItemId: item.id };
   if (answer.type === "decline") return { ...base, answer: { type: "decline" } };
+  if (answer.type === "approve") {
+    return item.vault !== undefined && !item.vault.input
+      ? { ...base, answer: { type: "approve" } }
+      : null;
+  }
+  if (item.vault !== undefined && !item.vault.input) return null;
+  if (item.vault !== undefined && answer.type === "reference") return null;
   if (answer.type === "reference") {
     const reference =
       item.fields === undefined
