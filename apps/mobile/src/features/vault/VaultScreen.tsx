@@ -219,6 +219,7 @@ function VaultEnvironmentView(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the controller and clears its token when the environment view unmounts
   useEffect(() => {
+    controller.reopen();
     return () => {
       controller.dispose();
     };

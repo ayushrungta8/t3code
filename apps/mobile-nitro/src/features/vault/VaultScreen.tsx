@@ -256,6 +256,7 @@ function VaultEnvironmentView(props: {
   const guarded = session !== null && editorDirty;
 
   useEffect(() => {
+    controller.reopen();
     return () => {
       controller.dispose();
     };

@@ -237,18 +237,19 @@ function VaultSessionView({
     setPendingAction(null);
   }, [session]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears token and best-effort locks on unmount
+  useEffect(() => {
+    controller.reopen();
+    return () => {
+      controller.dispose();
+    };
+  }, [controller]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches status when the vault view mounts or permissions arrive
   useEffect(() => {
     if (permissionDenied || !canAccess) return;
     void controller.loadStatus();
   }, [canAccess, controller, permissionDenied]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears token and best-effort locks on unmount
-  useEffect(() => {
-    return () => {
-      controller.dispose();
-    };
-  }, [controller]);
 
   const lockout = vaultLockoutCountdown(lockedUntil, nowMs);
   const idle = vaultIdleState(idleDeadlineMs, nowMs);

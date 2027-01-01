@@ -173,7 +173,6 @@ export class VaultController {
   readonly getSnapshot = (): VaultControllerSnapshot => this.snapshot;
 
   readonly subscribe = (listener: () => void): (() => void) => {
-    if (this.disposed) return () => undefined;
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -655,5 +654,14 @@ export class VaultController {
       deleting: false,
     };
     if (previous !== null) this.sendLock(previous.token);
+  };
+
+  /** Lets a React StrictMode replay after an initial cleanup mount again. */
+  readonly reopen = (): void => {
+    if (!this.disposed) return;
+    this.disposed = false;
+    this.lastTouchAtMs = 0;
+    this.snapshot = { ...INITIAL_SNAPSHOT, nowMs: this.clock() };
+    for (const listener of this.listeners) listener();
   };
 }
