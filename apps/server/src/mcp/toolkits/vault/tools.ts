@@ -39,7 +39,7 @@ const VaultListTool = Tool.make("t3_vault_list", {
 const VaultUseTool = Tool.make("t3_vault_use", {
   ...shared,
   description:
-    "Use one saved vault entry's secret or username for this call. Same-project entries open without a card; other projects wait for an approval card that covers this call only, and a new call asks again. Returns an owner-only file by default; feed it to a command through stdin or an env var read from the file and never print it or put the value in arguments. Use delivery:'secretRef' only for a T3 tool that accepts one. Never ask the user to paste a saved value in chat.",
+    "Use one saved vault entry's secret or username for this call. Same-project entries open without a card; other projects wait for an approval card that covers this call only, and a new call asks again. Returns an owner-only file by default, holding the exact value with no newline added; feed it to a command through stdin or an env var read from the file and never print it or put the value in arguments. Use delivery:'secretRef' only for a T3 tool that accepts one. Never ask the user to paste a saved value in chat.",
   parameters: OrchestratorMcpVaultUseInput,
   success: OrchestratorMcpVaultUseResult,
 })
