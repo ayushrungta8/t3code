@@ -156,6 +156,8 @@ export function TodosPage() {
                 environmentIds={todoEnvironmentIds}
                 primaryEnvironmentId={primaryEnvironmentId}
                 environmentLabels={environmentLabels}
+                key={activeProjectId ?? ALL_PROJECTS}
+                filteredProject={projectOptions.find((project) => project.id === activeProjectId)}
               />
               {state.kind === "loading" ? (
                 <TodosLoading />

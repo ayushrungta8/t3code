@@ -21,15 +21,21 @@ export function TodoAddForm({
   environmentIds,
   primaryEnvironmentId,
   environmentLabels,
+  filteredProject,
 }: {
   readonly projectOptions: ReadonlyArray<TodoProjectOption>;
   readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentLabels: ReadonlyMap<EnvironmentId, string>;
+  /** New items go here until another project is picked, so they stay in the filtered list. */
+  readonly filteredProject: TodoProjectOption | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [selectedProjectValue, setSelectedProjectValue] = useState(NO_PROJECT);
+  const [pickedProjectValue, setPickedProjectValue] = useState<string | null>(null);
+  const selectedProjectValue =
+    pickedProjectValue ??
+    (filteredProject === undefined ? NO_PROJECT : todoProjectKey(filteredProject));
   const selectedProject = projectOptions.find(
     (project) => todoProjectKey(project) === selectedProjectValue,
   );
@@ -84,7 +90,8 @@ export function TodoAddForm({
         <Input
           ref={inputRef}
           value={draft}
-          disabled={!canAdd || adding}
+          disabled={!canAdd}
+          readOnly={adding}
           aria-label={gt`New to-do`}
           placeholder={gt`Add a to-do`}
           aria-invalid={error !== null}
@@ -104,7 +111,7 @@ export function TodoAddForm({
         <Select
           value={selectedProject === undefined ? NO_PROJECT : selectedProjectValue}
           itemToStringValue={(value) => value || NO_PROJECT}
-          onValueChange={(value) => setSelectedProjectValue(value ?? NO_PROJECT)}
+          onValueChange={(value) => setPickedProjectValue(value ?? NO_PROJECT)}
         >
           <SelectTrigger
             size="sm"

@@ -15,7 +15,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
 
 export function TodoRow({
   row,
@@ -180,8 +180,9 @@ export function TodoRow({
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {editing ? (
-          <Input
+          <Textarea
             autoFocus
+            rows={1}
             value={draft}
             aria-label={gt`Edit to-do`}
             disabled={pending}
@@ -189,7 +190,7 @@ export function TodoRow({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
-              if (event.key === "Enter") {
+              if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
                 event.currentTarget.blur();
               } else if (event.key === "Escape") {
