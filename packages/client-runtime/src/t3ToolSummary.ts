@@ -1666,6 +1666,98 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "todo-add": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Added a to-do ${{ count }} time`,
+                other: part`Added to-dos ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to add a to-do ${{ count }} time`,
+                other: part`Tried to add to-dos ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "todo-list": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Listed to-dos ${{ count }} time`,
+                other: part`Listed to-dos ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to list to-dos ${{ count }} time`,
+                other: part`Tried to list to-dos ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "todo-update": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Updated a to-do ${{ count }} time`,
+                other: part`Updated to-dos ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to update a to-do ${{ count }} time`,
+                other: part`Tried to update to-dos ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "todo-delete": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Deleted a to-do ${{ count }} time`,
+                other: part`Deleted to-dos ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to delete a to-do ${{ count }} time`,
+                other: part`Tried to delete to-dos ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "theme-set": {
       const count = selected.length;
       label = done
