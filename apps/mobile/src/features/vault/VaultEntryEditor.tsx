@@ -341,6 +341,8 @@ export function VaultEntryEditor(props: {
               autoComplete="off"
               autoCapitalize="none"
               keyboardType={EXACT_TEXT_KEYBOARD}
+              // With this keyboard, Android's Enter key otherwise closes it instead of adding a line.
+              returnKeyType={Platform.OS === "android" ? "none" : "default"}
               autoCorrect={false}
               spellCheck={false}
               textContentType="none"
