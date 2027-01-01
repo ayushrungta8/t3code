@@ -12765,8 +12765,10 @@
   "8b6d52a8180f7478": [["count", "plural", { "one": ["Saved to the vault ", ["count"], " time"], "other": ["Saved to the vault ", ["count"], " times"] }]],
   "32605e72b7e09039": [["count", "plural", { "one": ["Tried to save to the vault ", ["count"], " time"], "other": ["Tried to save to the vault ", ["count"], " times"] }]],
   "b3b64259d6648e1d": "Decline",
-  "4ac428e0ac79fee7": "Replaces the saved entry",
-  "e8223dcdece3ac4b": ["Project ", ["project"]],
+  "b080ec5fedec17e0": "Approving this needs permission to manage providers.",
+  "113a4e8bb796bf72": ["Use “", ["name"], "” from your vault once in ", ["project"]],
+  "d82ee256a9d958d2": ["Replace “", ["name"], "” in your vault"],
+  "2fd0f26651917e65": ["Save “", ["name"], "” to your vault for ", ["project"]],
   "3d96d11acdb48217": ["File ", ["file"]],
   "b18e3e588eda37c4": "Approved",
   "3896aa4ea01150aa": "Saved to your vault"
