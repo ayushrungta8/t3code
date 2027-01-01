@@ -181,6 +181,8 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 usage cost",
   "t3 feedback",
   "t3 feedback list",
+  "t3 vault",
+  "t3 vault reset-pin",
   "t3 workflow",
   "t3 workflow start",
   "t3 workflow list",
