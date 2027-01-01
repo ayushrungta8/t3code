@@ -73,6 +73,7 @@ import { readNewThreadProject } from "../../state/newThreadProject.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
+import { useVaultEnvironments } from "../vault/useVaultEnvironments.ts";
 import { useThreadSearch } from "../../state/threadList.ts";
 import {
   environmentProjects,
@@ -125,6 +126,7 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
   threadRows: "text.alignleft",
   environments: "desktopcomputer",
   scheduledTasks: "clock",
+  vault: "key",
   usage: "chart.bar.xaxis",
   todos: "checkmark.circle",
   wrapped: "star",
@@ -312,6 +314,7 @@ function OpenCommandPaletteContent() {
   const presentations = useMemo(() => [...presentationById.values()], [presentationById]);
   const hasTodos = connectedTodoEnvironments(presentations).length > 0;
   const projects = useAtomValue(environmentProjects.projectsAtom);
+  const hasVault = useVaultEnvironments().environments.length > 0;
   const threads = useAtomValue(paletteThreadShellsAtom);
   const draft = useAtomValue(newChatDraftAtom);
   const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
@@ -471,6 +474,17 @@ function OpenCommandPaletteContent() {
               title: m(msg("To-do")),
               searchTerms: ["todo", "to-do", "task", "tasks", "taskwarrior"],
               run: () => openAppLink({ kind: "todos" }),
+            },
+          ]
+        : []),
+      ...(hasVault
+        ? [
+            {
+              key: "vault",
+              kind: "action" as const,
+              title: m(msg("Vault")),
+              searchTerms: ["vault", "secrets", "passwords", "api keys", "credentials", "pin"],
+              run: () => openAppLink({ kind: "settings", screen: { name: "Vault" } }),
             },
           ]
         : []),
@@ -688,6 +702,7 @@ function OpenCommandPaletteContent() {
     shareWithGuestAllowed,
     canTriage,
     hasTodos,
+    hasVault,
     labelByEnvironmentId,
     m,
     presentations.length,

@@ -184,6 +184,7 @@ const SETTINGS_PAGES: Readonly<Record<string, SettingsLinkScreen>> = {
   "scheduled-tasks": { name: "ScheduledTasks" },
   todos: { name: "Todos" },
   tools: { name: "Tools" },
+  vault: { name: "Vault" },
   "home-widgets": { name: "HomeWidgets" },
   project: { name: "Projects" },
   about: { name: "About" },

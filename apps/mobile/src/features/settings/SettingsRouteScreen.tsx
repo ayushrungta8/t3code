@@ -26,6 +26,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { connectedTodoEnvironments } from "@t3tools/client-runtime/todos";
 import { environmentPresentations } from "../../state/presentation";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
+import { useVaultEnvironments } from "../vault/useVaultEnvironments";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
@@ -246,6 +247,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
     environmentPresentations.presentationsAtom,
     (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
   );
+  const hasVault = useVaultEnvironments().environments.length > 0;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -291,6 +293,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
         ...(hasTodos ? [page("SettingsTodo", "checkmark.circle", gt`To-do`)] : []),
+        ...(hasVault ? [page("SettingsVault", "key", gt`Vault`)] : []),
         serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
       ],
     },

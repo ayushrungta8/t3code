@@ -75,6 +75,7 @@ import { ThreadRowsScreen } from "./ThreadRowsScreen.tsx";
 import { TodosScreen } from "../todos/TodosScreen.tsx";
 import { TOOLS_TITLE, ToolsScreen } from "./ToolsScreen.tsx";
 import { ToolsServerScreen } from "./ToolsServerScreen.tsx";
+import { VaultScreen } from "../vault/VaultScreen.tsx";
 import {
   CloudVoiceScreen,
   VoiceAdvancedScreen,
@@ -403,6 +404,12 @@ export function SettingsTab() {
         name="Todos"
         component={StandaloneTodosScreen}
         options={{ title: m(msg("To-do")) }}
+      />
+      <SettingsStack.Screen
+        name="Vault"
+        component={VaultScreen}
+        getId={() => "Vault"}
+        options={{ title: m(msg("Vault")) }}
       />
       <SettingsStack.Screen
         name="Tools"

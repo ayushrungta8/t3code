@@ -88,6 +88,7 @@ import { parseActiveThreadPath, type HardwareKeyboardCommand } from "./hardwareK
 import { threadJumpIndex } from "./threadKeyboardShortcuts";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { openSettings } from "../settings/settings-navigation";
+import { useVaultEnvironments } from "../vault/useVaultEnvironments";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
@@ -112,6 +113,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
   todos: "checkmark.circle",
+  vault: "key",
   wrapped: "star",
   archive: "archivebox",
   files: "doc.text",
@@ -314,6 +316,7 @@ export function CommandPalette(props: {
     environmentPresentations.presentationsAtom,
     (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
   );
+  const hasVault = useVaultEnvironments().environments.length > 0;
   const startTriage = useStartTriage();
   const draftEnvironmentId = useActiveNewTaskEnvironmentId();
   const triageEnvironmentId = pickTriageEnvironment({
@@ -407,6 +410,17 @@ export function CommandPalette(props: {
         searchTerms: ["tools", "mcp", "sign in", "oauth"],
         run: () => openSettings(navigation, "SettingsTools"),
       },
+      ...(hasVault
+        ? [
+            {
+              key: "vault",
+              kind: "action" as const,
+              title: gt`Vault`,
+              searchTerms: ["vault", "secrets", "passwords", "api keys", "credentials", "pin"],
+              run: () => openSettings(navigation, "SettingsVault"),
+            },
+          ]
+        : []),
       {
         key: "wrapped",
         kind: "action",
@@ -622,6 +636,7 @@ export function CommandPalette(props: {
     boringSidebarEnabled,
     savePreferences,
     environments.length,
+    hasVault,
     canTriage,
     hasTodos,
     canShareWithGuest,

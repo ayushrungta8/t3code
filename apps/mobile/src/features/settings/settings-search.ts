@@ -163,6 +163,14 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`tasks`,
     "taskwarrior",
   ],
+  SettingsVault: [
+    msg({ context: "settings search keyword" })`secrets`,
+    msg({ context: "settings search keyword" })`passwords`,
+    msg({ context: "settings search keyword" })`api keys`,
+    msg({ context: "settings search keyword" })`PIN`,
+    msg({ context: "settings search keyword" })`credentials`,
+    "keepass",
+  ],
   SettingsProjectOverview: [
     msg({ context: "settings search keyword" })`project`,
     msg({ context: "settings search keyword" })`overview`,

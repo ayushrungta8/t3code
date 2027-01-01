@@ -35,6 +35,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { NOT_AVAILABLE_YET } from "./controls.tsx";
+import { useVaultEnvironments } from "../vault/useVaultEnvironments.ts";
 import { useSettingsEnvironmentMenu } from "./EnvironmentPicker.tsx";
 import { NAVIGATION_TAB_ICONS } from "./NavigationTabsScreen.tsx";
 import { filterSettingsSections } from "./settingsSearch.ts";
@@ -140,6 +141,8 @@ function selectedSettingsRowId(detail: SelectedSplitDetail | null): string | nul
       return "scheduled-tasks";
     case "Todos":
       return "todos";
+    case "Vault":
+      return "vault";
     case "Tools":
     case "ToolsServer":
     case "McpServer":
@@ -195,6 +198,7 @@ function settingsSections(input: {
   readonly noServerTargets: boolean;
   readonly hasAgentFeedback: boolean;
   readonly hasTodos: boolean;
+  readonly hasVault: boolean;
   readonly m: MessageResolver;
 }): ReadonlyArray<SettingsListSection> {
   const m = input.m;
@@ -507,6 +511,24 @@ function settingsSections(input: {
               },
             ]
           : []),
+        ...(input.hasVault
+          ? [
+              {
+                id: "vault",
+                icon: "key",
+                title: m(msg("Vault")),
+                terms: [
+                  msg({ context: "settings search keyword" })`secrets`,
+                  msg({ context: "settings search keyword" })`passwords`,
+                  msg({ context: "settings search keyword" })`api keys`,
+                  msg({ context: "settings search keyword" })`PIN`,
+                  msg({ context: "settings search keyword" })`credentials`,
+                  "keepass",
+                ],
+                open: openPage("Vault"),
+              },
+            ]
+          : []),
         {
           id: "tools",
           icon: "wrench.and.screwdriver",
@@ -673,6 +695,7 @@ export function SettingsScreen() {
     (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
   );
   const m = useMessages();
+  const hasVault = useVaultEnvironments().environments.length > 0;
   const [query, setQuery] = useState("");
   const overflowTabs = overflowNavigationTabs(
     preferences.navigationTabOrder,
@@ -695,6 +718,7 @@ export function SettingsScreen() {
         noServerTargets,
         hasAgentFeedback,
         hasTodos,
+        hasVault,
         m,
       }),
     [
@@ -705,6 +729,7 @@ export function SettingsScreen() {
       noServerTargets,
       hasAgentFeedback,
       hasTodos,
+      hasVault,
       m,
     ],
   );

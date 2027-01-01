@@ -125,6 +125,7 @@ import {
 } from "./features/settings/access/SettingsAccessRouteScreen";
 import { SettingsPairingLinkRouteScreen } from "./features/settings/access/SettingsPairingLinkRouteScreen";
 import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/SettingsEnvironmentDetailRouteScreen";
+import { VaultScreen } from "./features/vault/VaultScreen";
 import {
   SettingsIssueTrackerRouteScreen,
   SettingsSourceControlProviderRouteScreen,
@@ -238,6 +239,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
   SettingsScheduledTasks: msg("Scheduled tasks"),
   SettingsTodo: msg("To-do"),
+  SettingsVault: msg("Vault"),
   SettingsTools: msg("Tools"),
   SettingsToolsServer: msg("MCP server"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
@@ -493,6 +495,11 @@ const SETTINGS_SCREENS = {
   SettingsTodo: createNativeStackScreen({
     screen: TodosScreen,
     linking: "settings/todo",
+    options: settingsPage(),
+  }),
+  SettingsVault: createNativeStackScreen({
+    screen: VaultScreen,
+    linking: "settings/vault",
     options: settingsPage(),
   }),
   SettingsScheduledTaskNew: createNativeStackScreen({
