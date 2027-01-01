@@ -63,7 +63,13 @@ export function VaultEntryList({
             onChange={(event) => onSearchChange(event.target.value)}
           />
         </InputGroup>
-        <Button type="button" size="sm" onClick={onAdd} aria-label={gt`Add secret`}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onAdd}
+          aria-label={gt`Add secret`}
+        >
           <PlusIcon aria-hidden />
           <T>Add</T>
         </Button>
@@ -163,14 +169,14 @@ export function VaultEntryList({
                     {entry.projectIds.length > 0 ? (
                       <span className="flex flex-wrap items-center gap-1 pt-0.5">
                         {visibleProjectIds.map((projectId) => (
-                          <Badge key={projectId} variant="secondary" size="sm">
-                            <span dir="auto" className="max-w-36 truncate">
+                          <Badge key={projectId} variant="secondary">
+                            <span dir="auto" className="max-w-36 truncate leading-normal">
                               {projectNames.get(projectId) ?? projectId}
                             </span>
                           </Badge>
                         ))}
                         {extraProjects > 0 ? (
-                          <Badge variant="outline" size="sm">
+                          <Badge variant="outline">
                             <T>
                               +<Var>{extraProjects}</Var>
                             </T>
