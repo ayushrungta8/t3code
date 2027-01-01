@@ -2237,6 +2237,60 @@ export function createServerEnvironmentAtoms<R, E>(
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
+    vaultStatus: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:status",
+      tag: WS_METHODS.vaultStatus,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultCreatePin: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:create-pin",
+      tag: WS_METHODS.vaultCreatePin,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultUnlock: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:unlock",
+      tag: WS_METHODS.vaultUnlock,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultLock: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:lock",
+      tag: WS_METHODS.vaultLock,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultTouch: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:touch",
+      tag: WS_METHODS.vaultTouch,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultChangePin: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:change-pin",
+      tag: WS_METHODS.vaultChangePin,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultList: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:list",
+      tag: WS_METHODS.vaultList,
+    }),
+    vaultGet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:get",
+      tag: WS_METHODS.vaultGet,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultAdd: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:add",
+      tag: WS_METHODS.vaultAdd,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultEdit: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:edit",
+      tag: WS_METHODS.vaultEdit,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    vaultDelete: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:delete",
+      tag: WS_METHODS.vaultDelete,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
     deleteScheduledTask: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:delete",
       tag: WS_METHODS.scheduledTasksDelete,
