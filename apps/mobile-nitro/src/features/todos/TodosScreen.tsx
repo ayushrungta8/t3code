@@ -22,10 +22,12 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
-import { openAppLink } from "../../navigation/rootNavigation.ts";
+import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
+import type { DetailRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
@@ -76,6 +78,12 @@ function unpaddedMeta(item: TodoItem, done: boolean) {
   return done ? (item.completedAt ?? item.updatedAt) : item.createdAt;
 }
 
+// Moving focus lays the list out, and Nitro crashes when that happens inside a React commit.
+function focusAfterCommit(input: { readonly current: TextInputRef | null }) {
+  const timer = setTimeout(() => input.current?.focus(), 0);
+  return () => clearTimeout(timer);
+}
+
 function TodoTextEditor(props: {
   readonly row: TodoRow;
   readonly canEdit: boolean;
@@ -90,9 +98,7 @@ function TodoTextEditor(props: {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  useLayoutEffect(() => {
-    ref.current?.focus();
-  }, []);
+  useEffect(() => focusAfterCommit(ref), []);
 
   const commit = async () => {
     if (saving.current || !props.canEdit) return;
@@ -164,6 +170,7 @@ function TodoTextEditor(props: {
           }}
           onBeforeTextChange={(edit) => (props.canEdit && !busy ? edit.proposedText : edit.text)}
           layout={{ height: 72 }}
+          style={{ background: theme.inputBackground }}
         />
       </View>
       <Pressable
@@ -187,6 +194,8 @@ function TodoRowView(props: {
 }) {
   const { row, done } = props;
   const { item } = row;
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const splitRole = useSplitRole();
   const theme = useTheme();
   const m = useMessages();
   const canToggle = useAtomValue(serverEnvironment.setTodoDone.permissionAtom(row.environmentId));
@@ -252,7 +261,13 @@ function TodoRowView(props: {
     meta.push({
       key: "environment",
       node: (
-        <Text fontSize={12} color={theme.muted}>
+        <Text
+          fontSize={12}
+          color={theme.muted}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          layout={{ flexShrink: 0, maxWidth: "35%" }}
+        >
           {props.environmentLabel}
         </Text>
       ),
@@ -262,7 +277,13 @@ function TodoRowView(props: {
     meta.push({
       key: "project",
       node: (
-        <Text fontSize={12} color={theme.muted}>
+        <Text
+          fontSize={12}
+          color={theme.muted}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          layout={{ flexShrink: 0, maxWidth: "35%" }}
+        >
           {props.projectName}
         </Text>
       ),
@@ -285,21 +306,18 @@ function TodoRowView(props: {
         node: (
           <Pressable
             onPress={() =>
-              openAppLink({
-                kind: "thread",
-                environmentId: String(row.environmentId),
-                threadId: String(threadId),
+              // In this screen's own stack, so Back returns to the list.
+              selectSplitDetail<DetailRoutes, "Thread">(navigation, splitRole, "Thread", {
+                environmentId: row.environmentId,
+                threadId,
+                title: thread.title,
+                subtitle: props.projectName ?? "",
               })
             }
             accessibilityTitle={m(msg("Open original thread"))}
+            layout={{ flexShrink: 1, minWidth: 0 }}
           >
-            <Text
-              fontSize={12}
-              color={theme.primaryText}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              layout={{ maxWidth: 180 }}
-            >
+            <Text fontSize={12} color={theme.primaryText} numberOfLines={1} ellipsizeMode="tail">
               {thread.title || m(msg("Original thread"))}
             </Text>
           </Pressable>
@@ -385,9 +403,7 @@ function TodoRowView(props: {
         <View
           layout={{
             flexDirection: "row",
-            flexWrap: "wrap",
             alignItems: "center",
-            rowGap: 2,
             columnGap: 6,
           }}
         >
@@ -552,7 +568,11 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
       ?.environmentId ?? null;
   const targetEnvironmentId = selectedAddProject?.environmentId ?? defaultEnvironmentId;
   const canAdd = useAtomValue(serverEnvironment.addTodo.permissionAtom(targetEnvironmentId));
+  // `setText` waits for the word being typed to end, so each add starts a fresh input instead.
+  const [addCount, setAddCount] = useState(0);
   const addInput = useRef<TextInputRef | null>(null);
+  useEffect(() => (addCount === 0 ? undefined : focusAfterCommit(addInput)), [addCount]);
+  const [scrollToTop, setScrollToTop] = useState<{ readonly key: "top" } | null>(null);
   const [addText, setAddText] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -591,8 +611,8 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
     if (result._tag === "Success") {
       setAddText("");
       setAddError(null);
-      addInput.current?.setText("");
-      addInput.current?.focus();
+      setAddCount((count) => count + 1);
+      setScrollToTop({ key: "top" });
       return;
     }
     const failure = failureMessage(result, m, m(msg("Could not add the to-do.")));
@@ -709,6 +729,7 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
               }}
             >
               <TextInput
+                key={addCount}
                 ref={addInput}
                 placeholder={m(msg("Add a to-do"))}
                 onBeforeTextChange={(edit) => (canAdd && !adding ? edit.proposedText : edit.text)}
@@ -717,6 +738,7 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
                   if (addError !== null) setAddError(null);
                 }}
                 layout={{ height: 42 }}
+                style={{ background: theme.inputBackground }}
               />
             </View>
             <Button
@@ -831,7 +853,8 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
         railCompose={!props?.standalone}
       />
       {header}
-      <ScrollPage lazy paddingBottom={listBottomPadding}>
+      <ScrollPage lazy paddingBottom={listBottomPadding} scrollTo={scrollToTop}>
+        <View key="top" layout={{ height: 1 }} />
         {rows}
         {pageState.kind === "ready" ? null : empty}
       </ScrollPage>
