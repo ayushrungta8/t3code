@@ -64,11 +64,10 @@ export class Vault extends Context.Service<
     readonly agentRead: (input: { readonly name: string }) => Effect.Effect<VaultEntry, VaultError>;
     readonly agentSave: (input: {
       readonly name: string;
-      readonly username: string;
-      readonly url: string;
+      readonly username?: string | undefined;
+      readonly url?: string | undefined;
       readonly secret: string;
-      readonly notes: string;
-      readonly projectIds: ReadonlyArray<ProjectId>;
+      readonly projectId: ProjectId;
     }) => Effect.Effect<VaultEntry, VaultError>;
   }
 >()("t3/vault/Vault") {}
@@ -191,16 +190,7 @@ const make = Effect.gen(function* () {
   });
 
   const agentSave: Vault["Service"]["agentSave"] = Effect.fn("Vault.agentSave")(function* (input) {
-    const fields = fieldsOf(input);
-    const existing = yield* store.findByName(input.name).pipe(
-      Effect.catchTags({
-        VaultError: (error) =>
-          error.reason === "not_found" ? Effect.succeed(null) : Effect.fail(error),
-      }),
-    );
-    return existing === null
-      ? yield* store.create(fields)
-      : yield* store.update(existing.id, fields);
+    return yield* store.saveByName(input);
   });
 
   return Vault.of({

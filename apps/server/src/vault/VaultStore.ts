@@ -57,6 +57,13 @@ export class VaultStore extends Context.Service<
       input: VaultEntryFields,
     ) => Effect.Effect<VaultEntry, VaultError>;
     readonly remove: (id: VaultEntryId) => Effect.Effect<void, VaultError>;
+    readonly saveByName: (input: {
+      readonly name: string;
+      readonly username?: string | undefined;
+      readonly url?: string | undefined;
+      readonly secret: string;
+      readonly projectId: ProjectId;
+    }) => Effect.Effect<VaultEntry, VaultError>;
   }
 >()("t3/vault/VaultStore") {}
 
@@ -848,7 +855,75 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return VaultStore.of({ availability, list, findByName, create, update, remove });
+  const saveByName: VaultStore["Service"]["saveByName"] = Effect.fn("VaultStore.saveByName")(
+    function* (input) {
+      return yield* lock.withPermits(1)(
+        Effect.gen(function* () {
+          yield* ensureReady();
+          const now = currentIso(yield* Clock.currentTimeMillis);
+          const xml = yield* exportOrFail(vaultPath, "vault_unreadable");
+          const tree = yield* parseOrFail(xml, "vault_unreadable");
+          const locatedEntries = collectEntries(tree, { skipRecycleBin: true });
+          const targetName = input.name.trim().toLowerCase();
+          const matches = locatedEntries.filter(
+            (located) => extractEntry(located).name.trim().toLowerCase() === targetName,
+          );
+          if (matches.length > 1) return yield* fail("ambiguous_name");
+          const existingLocation = matches[0];
+          if (existingLocation !== undefined) {
+            const existing = extractEntry(existingLocation);
+            const fields = yield* validateFields({
+              name: input.name,
+              username: input.username ?? existing.username,
+              url: input.url ?? existing.url,
+              secret: input.secret,
+              notes: existing.notes,
+              projectIds: existing.projectIds,
+            });
+            applyFieldsToEntry(existingLocation.node, fields, now);
+            const expected: VaultEntry = {
+              id: VaultEntryId.make(existingLocation.uuid),
+              name: fields.name,
+              username: fields.username,
+              url: fields.url,
+              secret: fields.secret,
+              notes: fields.notes,
+              projectIds: fields.projectIds,
+              updatedAt: now,
+            };
+            yield* commitMutation(tree, { entry: expected, removedId: "" });
+            return expected;
+          }
+          const fields = yield* validateFields({
+            name: input.name,
+            username: input.username ?? "",
+            url: input.url ?? "",
+            secret: input.secret,
+            notes: "",
+            projectIds: [input.projectId],
+          });
+          const uuid = Base64.encode(yield* random.randomBytes(16));
+          const rootGroup = findRootGroup(tree);
+          if (rootGroup === undefined) return yield* fail("vault_unreadable");
+          childrenOf(rootGroup).push(buildEntry({ uuid, fields, now }));
+          const expected: VaultEntry = {
+            id: VaultEntryId.make(uuid),
+            name: fields.name,
+            username: fields.username,
+            url: fields.url,
+            secret: fields.secret,
+            notes: fields.notes,
+            projectIds: fields.projectIds,
+            updatedAt: now,
+          };
+          yield* commitMutation(tree, { entry: expected, removedId: "" });
+          return expected;
+        }),
+      );
+    },
+  );
+
+  return VaultStore.of({ availability, list, findByName, create, update, remove, saveByName });
 });
 
 export const layer = Layer.effect(VaultStore, make);
