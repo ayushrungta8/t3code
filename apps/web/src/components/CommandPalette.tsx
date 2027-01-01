@@ -74,6 +74,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  KeyRoundIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   ListTodoIcon,
@@ -155,6 +156,7 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
   useTodosSupported,
+  useVaultSupported,
 } from "../state/environments";
 import {
   readVisibleThreadShells,
@@ -618,6 +620,7 @@ function OpenCommandPaletteDialog(props: {
     : undefined;
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const todosSupported = useTodosSupported();
+  const vaultSupported = useVaultSupported();
   const serverConfigs = useServerConfigs();
   const activeThreadServerConfig = serverConfigs.get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
@@ -2141,6 +2144,19 @@ function OpenCommandPaletteDialog(props: {
       icon: <ListTodoIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/todos" });
+      },
+    });
+  }
+
+  if (vaultSupported) {
+    actionItems.push({
+      kind: "action",
+      value: "action:vault",
+      searchTerms: ["vault", "secrets", "passwords", "credentials", "api key", "keepass"],
+      title: gt`Open vault`,
+      icon: <KeyRoundIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/vault" });
       },
     });
   }

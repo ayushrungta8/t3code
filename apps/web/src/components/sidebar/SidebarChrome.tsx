@@ -5,6 +5,7 @@ import {
   SettingsIcon,
   GiftIcon,
   ListTodoIcon,
+  KeyRoundIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -29,6 +30,7 @@ import {
   useIssuesSupported,
   usePullRequestsSupported,
   useTodosSupported,
+  useVaultSupported,
 } from "../../state/environments";
 import { T3Wordmark } from "../T3Wordmark";
 import {
@@ -261,6 +263,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const todosSupported = useTodosSupported();
+  const vaultSupported = useVaultSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -281,6 +284,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleTodosClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/todos" });
+  };
+  const handleVaultClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/vault" });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
@@ -352,6 +359,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               icon={<ListTodoIcon />}
               label={gt`To-do`}
               onClick={handleTodosClick}
+            />
+          ) : null}
+          {vaultSupported && !hiddenEntries.includes("vault") ? (
+            <SidebarUtilityItem
+              icon={<KeyRoundIcon />}
+              label={gt`Vault`}
+              onClick={handleVaultClick}
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (

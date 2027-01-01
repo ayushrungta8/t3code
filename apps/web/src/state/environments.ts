@@ -216,6 +216,18 @@ export function useTodosSupported() {
   return useAtomValue(todosSupportedAtom);
 }
 
+const vaultSupportedAtom = Atom.make((get) => {
+  for (const environmentId of get(environmentSummaries.connectedEnvironmentIdsAtom)) {
+    const config = get(environmentPresentations.presentationAtom(environmentId))?.serverConfig;
+    if (config?.environment.capabilities.vault === true) return true;
+  }
+  return false;
+}).pipe(Atom.withLabel("web-vault-supported"));
+
+export function useVaultSupported() {
+  return useAtomValue(vaultSupportedAtom);
+}
+
 export function useEnvironmentMachines() {
   return useAtomValue(environmentSummaries.machineByIdAtom);
 }

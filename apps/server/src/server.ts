@@ -920,7 +920,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
         Layer.provideMerge(VaultPin.layer),
       ),
     ),
-    ),
   ),
   Layer.provideMerge(layerServerSettings),
   Layer.provideMerge(layerSourceControlProviderRegistry),
