@@ -14105,5 +14105,17 @@
   "bb1270b2126e33f3": ["W środowiskach: ", ["count"]],
   "7411bdeb7cecff5d": ["Wylogować wszystkich pozostałych klientów na ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Wylogować wszystkich pozostałych klientów w środowiskach (", ["count"], ")?"],
-  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."]
+  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."],
+  "3896aa4ea01150aa": "Zapisano w sejfie",
+  "b18e3e588eda37c4": "Zatwierdzono",
+  "b3b64259d6648e1d": "Odrzuć",
+  "4ac428e0ac79fee7": "Zastępuje zapisany wpis",
+  "e8223dcdece3ac4b": ["Projekt: ", ["project"]],
+  "3d96d11acdb48217": ["Plik: ", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Wyświetlono wpisy sejfu ", ["count"], " raz"], "few": ["Wyświetlono wpisy sejfu ", ["count"], " razy"], "many": ["Wyświetlono wpisy sejfu ", ["count"], " razy"], "other": ["Wyświetlono wpisy sejfu ", ["count"], " razy"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Próbowano wyświetlić wpisy sejfu ", ["count"], " raz"], "few": ["Próbowano wyświetlić wpisy sejfu ", ["count"], " razy"], "many": ["Próbowano wyświetlić wpisy sejfu ", ["count"], " razy"], "other": ["Próbowano wyświetlić wpisy sejfu ", ["count"], " razy"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Użyto wpisu sejfu ", ["count"], " raz"], "few": ["Użyto wpisów sejfu ", ["count"], " razy"], "many": ["Użyto wpisów sejfu ", ["count"], " razy"], "other": ["Użyto wpisów sejfu ", ["count"], " razy"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Próbowano użyć wpisu sejfu ", ["count"], " raz"], "few": ["Próbowano użyć wpisów sejfu ", ["count"], " razy"], "many": ["Próbowano użyć wpisów sejfu ", ["count"], " razy"], "other": ["Próbowano użyć wpisów sejfu ", ["count"], " razy"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Zapisano w sejfie ", ["count"], " raz"], "few": ["Zapisano w sejfie ", ["count"], " razy"], "many": ["Zapisano w sejfie ", ["count"], " razy"], "other": ["Zapisano w sejfie ", ["count"], " razy"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Próbowano zapisać w sejfie ", ["count"], " raz"], "few": ["Próbowano zapisać w sejfie ", ["count"], " razy"], "many": ["Próbowano zapisać w sejfie ", ["count"], " razy"], "other": ["Próbowano zapisać w sejfie ", ["count"], " razy"] }]]
 }

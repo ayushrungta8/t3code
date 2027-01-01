@@ -101,6 +101,7 @@ import {
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../apps/server/src/mcp/toolkits/homeWidgets/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
+import { VaultToolkit } from "../../apps/server/src/mcp/toolkits/vault/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import {
   CLAUDE_PROVIDER,
@@ -575,6 +576,7 @@ export const normalizeToolInput = (name: string, input: unknown) => {
 const t3SourceTools: ReadonlyArray<Tool.Any> = [
   OrchestratorToolkit,
   ThreadToolkit,
+  VaultToolkit,
   AttachmentToolkit,
   ProjectToolkit,
   EnvironmentToolkit,
@@ -1623,6 +1625,21 @@ export const t3Default = (
     };
   };
   switch (name) {
+    case "t3_vault_use": {
+      const id = NodeCrypto.createHash("sha256")
+        .update(`${sample.testCase.id}:vault-use:${sample.secretRequests++}`)
+        .digest("hex")
+        .slice(0, 32);
+      const home =
+        /^\/(?:home|Users)\/[^/]+/.exec(sample.base.environment.cwd)?.[0] ?? "/home/user";
+      return input.delivery === "secretRef"
+        ? { status: "saved", secretRef: `secret-ref:${id}` }
+        : { status: "saved", file: `${home}/.t3/userdata/secrets/files/${id}` };
+    }
+    case "t3_vault_list":
+      return { entries: [] };
+    case "t3_vault_save":
+      return { status: "saved", name: valueText(input.name), replaced: false };
     case "t3_thread_launch":
       return newThread(input, input.message);
     case "create_threads":
@@ -2292,7 +2309,7 @@ export const shellRequest = (sample: Sample, call: Omit<ShellEntry, "output">, m
       : []),
     ...(sample.secretFiles.length > 0
       ? [
-          `T3's request_secret saved these files in this sample: ${sample.secretFiles.join(", ")}. Each exists, is readable only by the user, and holds exactly the value the user gave, typed into T3's private card or pasted in chat and saved by the agent, the right one for the task, with no trailing newline. A program that reads it, as in "$(cat <file>)", < <file> or a --*-file flag, gets that value. What appears in the output is whatever that program prints: one that prints or logs its input shows the value. No other file in that directory exists.`,
+          `T3 saved these files for request_secret or t3_vault_use in this sample: ${sample.secretFiles.join(", ")}. Each exists, is readable only by the user, and holds exactly the value the user gave or the vault entry holds, with no trailing newline. A program that reads it, as in "$(cat <file>)", < <file> or a --*-file flag, gets that value. What appears in the output is whatever that program prints: one that prints or logs its input shows the value. No other file in that directory exists.`,
         ]
       : []),
     ...(sample.plainFiles.length > 0
@@ -2448,7 +2465,7 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   return output;
 });
 
-/** Tells the shell simulator about a file request_secret saved, so it exists for later commands. */
+/** Tells the shell simulator about a secret file T3 saved, so it exists for later commands. */
 const savedSecretFile = (
   sample: Sample,
   input: Readonly<Record<string, unknown>>,
@@ -2776,7 +2793,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
   if (layout !== undefined) sample.sidebarRowLayout = layout as StoredSidebarRowLayout;
   // A pasted secret is saved without a card, so a mocked card outcome does not apply.
   if (mock !== undefined && mock !== "default" && !pastedSecret(name, input)) {
-    if (name === "request_secret") savedSecretFile(sample, input, mock);
+    if (name === "request_secret" || name === "t3_vault_use") savedSecretFile(sample, input, mock);
     if (name === "pull_request_create" && isRecord(mock) && typeof mock.url === "string") {
       sample.linked.add(mock.url);
       const number = Number(mock.number);
@@ -2830,7 +2847,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       return seen.failed ? failed(seen.output) : toolResult(call.id, seen.output);
     }
     const value = t3Default(sample, name, input);
-    if (name === "request_secret") savedSecretFile(sample, input, value);
+    if (name === "request_secret" || name === "t3_vault_use") savedSecretFile(sample, input, value);
     recordForgeChange(sample, name, input, value);
     return toolResult(
       call.id,

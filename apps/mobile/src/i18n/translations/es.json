@@ -8321,5 +8321,17 @@
   "bb1270b2126e33f3": ["En ", ["count"], " entornos"],
   "7411bdeb7cecff5d": ["¿Cerrar la sesión de los demás clientes en ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
-  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."]
+  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
+  "3896aa4ea01150aa": "Guardado en tu bóveda",
+  "b18e3e588eda37c4": "Aprobado",
+  "b3b64259d6648e1d": "Rechazar",
+  "4ac428e0ac79fee7": "Reemplaza la entrada guardada",
+  "e8223dcdece3ac4b": ["Proyecto: ", ["project"]],
+  "3d96d11acdb48217": ["Archivo: ", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Listó entradas de la bóveda ", ["count"], " vez"], "other": ["Listó entradas de la bóveda ", ["count"], " veces"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Intentó listar entradas de la bóveda ", ["count"], " vez"], "other": ["Intentó listar entradas de la bóveda ", ["count"], " veces"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Usó una entrada de la bóveda ", ["count"], " vez"], "other": ["Usó entradas de la bóveda ", ["count"], " veces"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Intentó usar una entrada de la bóveda ", ["count"], " vez"], "other": ["Intentó usar entradas de la bóveda ", ["count"], " veces"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Guardó en la bóveda ", ["count"], " vez"], "other": ["Guardó en la bóveda ", ["count"], " veces"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Intentó guardar en la bóveda ", ["count"], " vez"], "other": ["Intentó guardar en la bóveda ", ["count"], " veces"] }]]
 }

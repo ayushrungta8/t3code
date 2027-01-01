@@ -7380,5 +7380,17 @@
   "bb1270b2126e33f3": ["在 ", ["count"], " 个环境上"],
   "7411bdeb7cecff5d": ["退出 ", ["environment"], " 上的其他所有客户端？"],
   "a3ba97233cdeb61c": ["退出 ", ["count"], " 个环境上的其他所有客户端？"],
-  "5effc6199cade99e": ["来自其他机器的关联将失效：", ["machines"], "。"]
+  "5effc6199cade99e": ["来自其他机器的关联将失效：", ["machines"], "。"],
+  "3896aa4ea01150aa": "已保存到保险库",
+  "b18e3e588eda37c4": "已批准",
+  "b3b64259d6648e1d": "拒绝",
+  "4ac428e0ac79fee7": "替换已保存的条目",
+  "e8223dcdece3ac4b": ["项目：", ["project"]],
+  "3d96d11acdb48217": ["文件：", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "other": ["已列出保险库条目 ", ["count"], " 次"] }]],
+  "6775844de1235e33": [["count", "plural", { "other": ["尝试列出保险库条目 ", ["count"], " 次"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "other": ["已使用保险库条目 ", ["count"], " 次"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "other": ["尝试使用保险库条目 ", ["count"], " 次"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "other": ["已保存到保险库 ", ["count"], " 次"] }]],
+  "32605e72b7e09039": [["count", "plural", { "other": ["尝试保存到保险库 ", ["count"], " 次"] }]]
 }

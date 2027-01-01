@@ -13350,5 +13350,17 @@
   "bb1270b2126e33f3": ["Sur ", ["count"], " environnements"],
   "7411bdeb7cecff5d": ["Déconnecter tous les autres clients sur ", ["environment"], " ?"],
   "a3ba97233cdeb61c": ["Déconnecter tous les autres clients sur ", ["count"], " environnements ?"],
-  "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."]
+  "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."],
+  "3896aa4ea01150aa": "Enregistré dans votre coffre",
+  "b18e3e588eda37c4": "Approuvée",
+  "b3b64259d6648e1d": "Refuser",
+  "4ac428e0ac79fee7": "Remplace l'entrée enregistrée",
+  "e8223dcdece3ac4b": ["Projet : ", ["project"]],
+  "3d96d11acdb48217": ["Fichier : ", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Entrée du coffre listée ", ["count"], " fois"], "other": ["Entrées du coffre listées ", ["count"], " fois"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Tentative de listage d'une entrée du coffre ", ["count"], " fois"], "other": ["Tentative de listage des entrées du coffre ", ["count"], " fois"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Une entrée du coffre utilisée ", ["count"], " fois"], "other": ["Entrées du coffre utilisées ", ["count"], " fois"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Tentative d'utilisation d'une entrée du coffre ", ["count"], " fois"], "other": ["Tentative d'utilisation d'entrées du coffre ", ["count"], " fois"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Enregistré dans le coffre ", ["count"], " fois"], "other": ["Enregistré dans le coffre ", ["count"], " fois"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Tentative d'enregistrement dans le coffre ", ["count"], " fois"], "other": ["Tentative d'enregistrement dans le coffre ", ["count"], " fois"] }]]
 }

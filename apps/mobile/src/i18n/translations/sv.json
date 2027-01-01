@@ -8081,5 +8081,17 @@
   "bb1270b2126e33f3": ["På ", ["count"], " miljöer"],
   "7411bdeb7cecff5d": ["Logga ut alla andra klienter på ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Logga ut alla andra klienter på ", ["count"], " miljöer?"],
-  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."]
+  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."],
+  "3896aa4ea01150aa": "Sparat i valvet",
+  "b18e3e588eda37c4": "Godkänt",
+  "b3b64259d6648e1d": "Avböj",
+  "4ac428e0ac79fee7": "Ersätter den sparade posten",
+  "e8223dcdece3ac4b": ["Projekt: ", ["project"]],
+  "3d96d11acdb48217": ["Fil: ", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Listade poster i valvet ", ["count"], " gång"], "other": ["Listade poster i valvet ", ["count"], " gånger"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Försökte lista poster i valvet ", ["count"], " gång"], "other": ["Försökte lista poster i valvet ", ["count"], " gånger"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Använde en post i valvet ", ["count"], " gång"], "other": ["Använde poster i valvet ", ["count"], " gånger"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Försökte använda en post i valvet ", ["count"], " gång"], "other": ["Försökte använda poster i valvet ", ["count"], " gånger"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Sparade i valvet ", ["count"], " gång"], "other": ["Sparade i valvet ", ["count"], " gånger"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Försökte spara i valvet ", ["count"], " gång"], "other": ["Försökte spara i valvet ", ["count"], " gånger"] }]]
 }

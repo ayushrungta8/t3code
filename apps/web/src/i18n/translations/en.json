@@ -12757,5 +12757,17 @@
   "bb1270b2126e33f3": ["On ", ["count"], " environments"],
   "7411bdeb7cecff5d": ["Sign out all other clients on ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Sign out all other clients on ", ["count"], " environments?"],
-  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."]
+  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Listed vault entries ", ["count"], " time"], "other": ["Listed vault entries ", ["count"], " times"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Tried to list vault entries ", ["count"], " time"], "other": ["Tried to list vault entries ", ["count"], " times"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Used a vault entry ", ["count"], " time"], "other": ["Used vault entries ", ["count"], " times"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Tried to use a vault entry ", ["count"], " time"], "other": ["Tried to use vault entries ", ["count"], " times"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Saved to the vault ", ["count"], " time"], "other": ["Saved to the vault ", ["count"], " times"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Tried to save to the vault ", ["count"], " time"], "other": ["Tried to save to the vault ", ["count"], " times"] }]],
+  "b3b64259d6648e1d": "Decline",
+  "4ac428e0ac79fee7": "Replaces the saved entry",
+  "e8223dcdece3ac4b": ["Project ", ["project"]],
+  "3d96d11acdb48217": ["File ", ["file"]],
+  "b18e3e588eda37c4": "Approved",
+  "3896aa4ea01150aa": "Saved to your vault"
 }

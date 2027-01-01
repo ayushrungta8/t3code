@@ -13251,5 +13251,17 @@
   "bb1270b2126e33f3": ["Em ", ["count"], " ambientes"],
   "7411bdeb7cecff5d": ["Desconectar todos os outros clientes em ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Desconectar todos os outros clientes em ", ["count"], " ambientes?"],
-  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."]
+  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."],
+  "3896aa4ea01150aa": "Salvo no seu cofre",
+  "b18e3e588eda37c4": "Aprovado",
+  "b3b64259d6648e1d": "Recusar",
+  "4ac428e0ac79fee7": "Substitui a entrada salva",
+  "e8223dcdece3ac4b": ["Projeto: ", ["project"]],
+  "3d96d11acdb48217": ["Arquivo: ", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Listou entradas do cofre ", ["count"], " vez"], "other": ["Listou entradas do cofre ", ["count"], " vezes"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Tentou listar entradas do cofre ", ["count"], " vez"], "other": ["Tentou listar entradas do cofre ", ["count"], " vezes"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Usou uma entrada do cofre ", ["count"], " vez"], "other": ["Usou entradas do cofre ", ["count"], " vezes"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Tentou usar uma entrada do cofre ", ["count"], " vez"], "other": ["Tentou usar entradas do cofre ", ["count"], " vezes"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Salvou no cofre ", ["count"], " vez"], "other": ["Salvou no cofre ", ["count"], " vezes"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Tentou salvar no cofre ", ["count"], " vez"], "other": ["Tentou salvar no cofre ", ["count"], " vezes"] }]]
 }

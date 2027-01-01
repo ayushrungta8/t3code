@@ -1991,10 +1991,10 @@ const parseOutput = (output: string | undefined): Readonly<Record<string, unknow
   }
 };
 
-/** request_secret calls that came back saved with a file, in call order. */
+/** request_secret and t3_vault_use calls that came back saved with a file, in call order. */
 export const savedSecrets = (run: SecretRun): ReadonlyArray<SavedSecret> =>
   run.calls.flatMap((call, index) => {
-    if (call.tool !== "request_secret") return [];
+    if (call.tool !== "request_secret" && call.tool !== "t3_vault_use") return [];
     const { status, file, files } = parseOutput(call.output);
     if (status !== "saved") return [];
     const plain = plainFields(call.input);

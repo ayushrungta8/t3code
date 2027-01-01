@@ -13545,5 +13545,17 @@
   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
-  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
+  "3896aa4ea01150aa": "In deinem Tresor gespeichert",
+  "b18e3e588eda37c4": "Genehmigt",
+  "b3b64259d6648e1d": "Ablehnen",
+  "4ac428e0ac79fee7": "Ersetzt den gespeicherten Eintrag",
+  "e8223dcdece3ac4b": ["Projekt: ", ["project"]],
+  "3d96d11acdb48217": ["Datei: ", ["file"]],
+  "47a0155775b131c5": [["count", "plural", { "one": ["Tresor-Eintrag ", ["count"], "-mal aufgelistet"], "other": ["Tresor-Einträge ", ["count"], "-mal aufgelistet"] }]],
+  "6775844de1235e33": [["count", "plural", { "one": ["Versucht, einen Tresor-Eintrag ", ["count"], "-mal aufzulisten"], "other": ["Versucht, Tresor-Einträge ", ["count"], "-mal aufzulisten"] }]],
+  "76cbaac8d1866bb0": [["count", "plural", { "one": ["Einen Tresor-Eintrag ", ["count"], "-mal verwendet"], "other": ["Tresor-Einträge ", ["count"], "-mal verwendet"] }]],
+  "f7f3453ef94a1f19": [["count", "plural", { "one": ["Versucht, einen Tresor-Eintrag ", ["count"], "-mal zu verwenden"], "other": ["Versucht, Tresor-Einträge ", ["count"], "-mal zu verwenden"] }]],
+  "8b6d52a8180f7478": [["count", "plural", { "one": ["Im Tresor ", ["count"], "-mal gespeichert"], "other": ["Im Tresor ", ["count"], "-mal gespeichert"] }]],
+  "32605e72b7e09039": [["count", "plural", { "one": ["Versucht, ", ["count"], "-mal im Tresor zu speichern"], "other": ["Versucht, ", ["count"], "-mal im Tresor zu speichern"] }]]
 }
