@@ -375,12 +375,13 @@ const requiredScopesForRpcCall = (
     return [AuthSettingsWriteScope, AuthProvidersManageScope];
   }
   // A reference answer has the server read a secret the caller names, as a saved reference does.
-  // Typed values can use any field names, so the answer's type decides, not its shape.
-  if (
-    method === WS_METHODS.secretsAnswerRequest &&
-    decodeSecretRequestAnswer(payload).answer.type === "reference"
-  ) {
-    return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
+  // A vault approval lets the caller use or replace a saved value once. Typed values can use any
+  // field names, so the answer's type decides, not its shape.
+  if (method === WS_METHODS.secretsAnswerRequest) {
+    const answerType = decodeSecretRequestAnswer(payload).answer.type;
+    if (answerType === "reference" || answerType === "approve") {
+      return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
+    }
   }
   if (method === WS_METHODS.secretsStorePasted && "reference" in decodeSecretStorePasted(payload)) {
     return [AuthOrchestrationOperateScope, AuthProvidersManageScope];

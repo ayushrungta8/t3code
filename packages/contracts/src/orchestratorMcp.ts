@@ -1219,8 +1219,10 @@ const VaultSecretTimeout = Schema.optional(
 export const OrchestratorMcpVaultListInput = Schema.Struct({});
 export type OrchestratorMcpVaultListInput = typeof OrchestratorMcpVaultListInput.Type;
 
+const OrchestratorMcpVaultEntryName = TrimmedNonEmptyString.check(Schema.isMaxLength(200));
+
 export const OrchestratorMcpVaultEntry = Schema.Struct({
-  name: TrimmedNonEmptyString,
+  name: OrchestratorMcpVaultEntryName,
   username: Schema.String,
   url: Schema.String,
   needsApproval: Schema.Boolean,
@@ -1233,7 +1235,7 @@ export const OrchestratorMcpVaultListResult = Schema.Struct({
 export type OrchestratorMcpVaultListResult = typeof OrchestratorMcpVaultListResult.Type;
 
 export const OrchestratorMcpVaultUseInput = Schema.Struct({
-  name: TrimmedNonEmptyString.annotate({ description: "Saved vault entry name." }),
+  name: OrchestratorMcpVaultEntryName.annotate({ description: "Saved vault entry name." }),
   field: Schema.optional(Schema.Literals(["secret", "username"])).annotate({
     description: "Default `secret`.",
   }),
@@ -1244,7 +1246,6 @@ export const OrchestratorMcpVaultUseInput = Schema.Struct({
     description: "Why this call needs the entry. Shown on an approval card.",
   }),
   timeoutMs: VaultSecretTimeout,
-  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpVaultUseInput = typeof OrchestratorMcpVaultUseInput.Type;
 
@@ -1270,27 +1271,28 @@ export const OrchestratorMcpVaultUseResult = Schema.Union([
 export type OrchestratorMcpVaultUseResult = typeof OrchestratorMcpVaultUseResult.Type;
 
 export const OrchestratorMcpVaultSaveInput = Schema.Struct({
-  name: TrimmedNonEmptyString.annotate({ description: "Entry name to create or replace." }),
+  name: OrchestratorMcpVaultEntryName.annotate({
+    description: "Entry name to create or replace, up to 200 characters.",
+  }),
   username: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
   url: Schema.optional(Schema.String.check(Schema.isMaxLength(2_000))),
   file: Schema.optional(
     TrimmedNonEmptyString.annotate({
       description:
-        "File the server reads up front; the approval card names it. Omit to let the user type the value on the card.",
+        "Absolute path to a regular file of at most 256 KB; the server stats and reads it before the approval card, which names it. Omit to let the user type the value on the card.",
     }),
   ),
   reason: TrimmedNonEmptyString.annotate({
     description: "What the entry is for. Shown on the approval card.",
   }),
   timeoutMs: VaultSecretTimeout,
-  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpVaultSaveInput = typeof OrchestratorMcpVaultSaveInput.Type;
 
 export const OrchestratorMcpVaultSaveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("saved"),
-    name: TrimmedNonEmptyString,
+    name: OrchestratorMcpVaultEntryName,
     replaced: Schema.Boolean,
   }),
   Schema.Struct({

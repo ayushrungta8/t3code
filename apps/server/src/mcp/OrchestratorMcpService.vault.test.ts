@@ -16,21 +16,27 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpVaultSaveInput } from "@t3tools/contracts/orchestratorMcp";
+import type { Project } from "@t3tools/contracts/project";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { SECRET_REQUEST_UNSAVED_NOTE } from "@t3tools/contracts/secretRequest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as Vault from "../vault/Vault.ts";
+import * as VaultStore from "../vault/VaultStore.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
@@ -46,6 +52,21 @@ type CardRecord = Extract<
 const environmentId = EnvironmentId.make("environment-vault-mcp");
 const projectId = ProjectId.make("project-vault-current");
 const otherProjectId = ProjectId.make("project-vault-other");
+const projectTitle = "Acme App";
+const projectTitles: ReadonlyMap<ProjectId, string> = new Map([
+  [projectId, projectTitle],
+  [otherProjectId, "Other App"],
+]);
+const makeProject = (id: ProjectId): Project => ({
+  id,
+  title: projectTitles.get(id) ?? id,
+  workspaceRoot: `/projects/${id}`,
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: "2027-01-01T00:00:00.000Z",
+  updatedAt: "2027-01-01T00:00:00.000Z",
+  deletedAt: null,
+});
 const threadId = ThreadId.make("thread-vault-mcp");
 const runId = RunId.make("run-vault-mcp");
 const nodeId = NodeId.make("node-vault-mcp");
@@ -128,26 +149,55 @@ const seedThreadAndRun = Effect.gen(function* () {
 const makeServiceLayer = (cards: Queue.Queue<CardRecord>) =>
   OrchestratorMcpService.layer.pipe(
     Layer.provide(
-      Layer.effect(
-        ThreadManagementService.ThreadManagementService,
-        Effect.map(ThreadManagementService.ThreadManagementService, (real) =>
-          ThreadManagementService.ThreadManagementService.of({
-            ...real,
-            dispatch: (command) =>
-              real
-                .dispatch(command)
-                .pipe(
-                  Effect.tap(() =>
-                    command.type === "secret_request.record" && command.secretStatus === "pending"
-                      ? Queue.offer(cards, command)
-                      : Effect.void,
+      Layer.mergeAll(
+        Layer.effect(
+          ThreadManagementService.ThreadManagementService,
+          Effect.map(ThreadManagementService.ThreadManagementService, (real) =>
+            ThreadManagementService.ThreadManagementService.of({
+              ...real,
+              dispatch: (command) =>
+                real
+                  .dispatch(command)
+                  .pipe(
+                    Effect.tap(() =>
+                      command.type === "secret_request.record" && command.secretStatus === "pending"
+                        ? Queue.offer(cards, command)
+                        : Effect.void,
+                    ),
                   ),
-                ),
-          }),
+            }),
+          ),
+        ),
+        Layer.effect(
+          ProjectService.ProjectService,
+          Effect.map(ProjectService.ProjectService, (real) =>
+            ProjectService.ProjectService.of({
+              ...real,
+              getById: (id, options) =>
+                projectTitles.has(id)
+                  ? Effect.succeedSome(makeProject(id))
+                  : real.getById(id, options),
+            }),
+          ),
         ),
       ),
     ),
   );
+
+it("caps vault names at 200 characters in the input schema and drops clientRequestId", () => {
+  const decodeSave = Schema.decodeUnknownOption(OrchestratorMcpVaultSaveInput);
+  expect(Option.isSome(decodeSave({ name: "x".repeat(200), reason: "Save it." }))).toBe(true);
+  expect(Option.isNone(decodeSave({ name: "x".repeat(201), reason: "Save it." }))).toBe(true);
+  const decoded = decodeSave({
+    name: "Named FAKE",
+    reason: "Save it.",
+    clientRequestId: "reused",
+  });
+  expect(Option.isSome(decoded)).toBe(true);
+  if (Option.isSome(decoded)) {
+    expect(Object.hasOwn(decoded.value, "clientRequestId")).toBe(false);
+  }
+});
 
 it.layer(layerBase)("vault MCP flow", (it) => {
   it.effect.skipIf(!hasKeepassxc)(
@@ -177,11 +227,15 @@ it.layer(layerBase)("vault MCP flow", (it) => {
           { name: "Other Project FAKE", username: "", url: "", needsApproval: true },
           { name: "Same Project FAKE", username: "", url: "", needsApproval: false },
         ]);
+        yield* vault.agentSave({
+          name: "Second Other FAKE",
+          secret: "FAKE_SECOND_OTHER_SECRET",
+          projectId: otherProjectId,
+        });
 
         const direct = yield* service.vaultUse(okScope, {
           name: "Same Project FAKE",
           reason: "Use it now.",
-          clientRequestId: "same-direct",
         });
         expect(direct).toMatchObject({ status: "saved" });
         expect("file" in direct && typeof direct.file === "string").toBe(true);
@@ -198,7 +252,6 @@ it.layer(layerBase)("vault MCP flow", (it) => {
           .vaultUse(okScope, {
             name: "Other Project FAKE",
             reason: "Deploy with it.",
-            clientRequestId: "other-1",
           })
           .pipe(Effect.forkChild({ startImmediately: true }));
         const card = yield* Queue.take(cards);
@@ -210,7 +263,7 @@ it.layer(layerBase)("vault MCP flow", (it) => {
           vault: {
             action: "use",
             name: "Other Project FAKE",
-            project: projectId,
+            project: projectTitle,
             input: false,
           },
         });
@@ -238,10 +291,12 @@ it.layer(layerBase)("vault MCP flow", (it) => {
           .vaultUse(okScope, {
             name: "Other Project FAKE",
             reason: "Use it again.",
-            clientRequestId: "other-2",
           })
           .pipe(Effect.forkChild({ startImmediately: true }));
         const secondCard = yield* Queue.take(cards);
+        expect(secondCard.turnItemId).not.toBe(card.turnItemId);
+        expect(secondCard.secretStatus).toBe("pending");
+        expect(second.pollUnsafe()).toBeUndefined();
         yield* secretRequests.answer({
           threadId,
           turnItemId: secondCard.turnItemId,
@@ -258,6 +313,36 @@ it.layer(layerBase)("vault MCP flow", (it) => {
         expect((yield* vault.agentRead({ name: "Other Project FAKE" })).projectIds).toEqual([
           otherProjectId,
         ]);
+
+        const other = yield* service
+          .vaultUse(okScope, {
+            name: "Second Other FAKE",
+            reason: "Use the other entry.",
+          })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const thirdCard = yield* Queue.take(cards);
+        expect(thirdCard.turnItemId).not.toBe(card.turnItemId);
+        expect(thirdCard.turnItemId).not.toBe(secondCard.turnItemId);
+        expect(thirdCard).toMatchObject({
+          secretStatus: "pending",
+          label: "Second Other FAKE",
+          vault: { action: "use", name: "Second Other FAKE", project: projectTitle },
+        });
+        expect(other.pollUnsafe()).toBeUndefined();
+        yield* secretRequests.answer({
+          threadId,
+          turnItemId: thirdCard.turnItemId,
+          answer: { type: "approve" },
+        });
+        yield* TestClock.adjust("1 second");
+        const approvedOther = yield* Fiber.join(other);
+        expect(approvedOther).toMatchObject({ status: "saved" });
+        expect("file" in approvedOther && typeof approvedOther.file === "string").toBe(true);
+        if ("file" in approvedOther && approvedOther.file !== undefined) {
+          expect(
+            yield* Effect.promise(() => NodeFS.promises.readFile(approvedOther.file!, "utf8")),
+          ).toBe("FAKE_SECOND_OTHER_SECRET");
+        }
       }),
   );
 
@@ -282,7 +367,6 @@ it.layer(layerBase)("vault MCP flow", (it) => {
             name: "Timed Out FAKE",
             reason: "No answer.",
             timeoutMs: 1_000,
-            clientRequestId: "timeout-1",
           })
           .pipe(Effect.forkChild({ startImmediately: true }));
         yield* Queue.take(cards);
@@ -299,7 +383,6 @@ it.layer(layerBase)("vault MCP flow", (it) => {
             name: "Timed Out FAKE",
             reason: "Run ends.",
             timeoutMs: 60_000,
-            clientRequestId: "cancel-1",
           })
           .pipe(Effect.forkChild({ startImmediately: true }));
         const cancelledCard = yield* Queue.take(cards);
@@ -342,7 +425,6 @@ it.layer(layerBase)("vault MCP flow", (it) => {
             username: "alice",
             url: "https://vault.example/input",
             reason: "Save the token.",
-            clientRequestId: "save-input",
           })
           .pipe(Effect.forkChild({ startImmediately: true }));
         const inputCard = yield* Queue.take(cards);
@@ -354,7 +436,7 @@ it.layer(layerBase)("vault MCP flow", (it) => {
           vault: {
             action: "save",
             name: "Input Saved FAKE",
-            project: projectId,
+            project: projectTitle,
             input: true,
           },
         });
@@ -388,7 +470,6 @@ it.layer(layerBase)("vault MCP flow", (it) => {
                 name: "Input Saved FAKE",
                 file,
                 reason: "Replace from file.",
-                clientRequestId: "save-file",
               })
               .pipe(Effect.forkChild({ startImmediately: true }));
             const fileCard = yield* Queue.take(cards);
@@ -399,7 +480,7 @@ it.layer(layerBase)("vault MCP flow", (it) => {
               vault: {
                 action: "save",
                 name: "Input Saved FAKE",
-                project: projectId,
+                project: projectTitle,
                 replaces: true,
                 file,
                 input: false,
@@ -438,6 +519,190 @@ it.layer(layerBase)("vault MCP flow", (it) => {
         expect(persisted).not.toContain(secretValue);
         expect(persisted).not.toContain("FAKE_FROM_FILE");
         expect(persisted).not.toContain("FAKE_OTHER_SECRET");
+      }),
+  );
+
+  it.effect.skipIf(!hasKeepassxc)(
+    "vaultSave validates file path, type, size, and empty content before any card",
+    () =>
+      Effect.gen(function* () {
+        yield* seedThreadAndRun;
+        const cards = yield* Queue.unbounded<CardRecord>();
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(makeServiceLayer(cards)),
+        );
+        const fail = (file: string, name = "File Validation FAKE") =>
+          service.vaultSave(okScope, { name, reason: "Save the file.", file }).pipe(Effect.flip);
+        const relative = yield* fail("relative-secret.txt");
+        expect(relative).toMatchObject({ code: "invalid_request" });
+        expect(relative.message).toContain("absolute");
+
+        yield* withTempDir((dir) =>
+          Effect.gen(function* () {
+            const missing = yield* fail(NodePath.join(dir, "missing.txt"));
+            expect(missing).toMatchObject({ code: "invalid_request" });
+            expect(missing.message).toContain("Could not read");
+
+            const directory = yield* fail(dir);
+            expect(directory).toMatchObject({ code: "invalid_request" });
+            expect(directory.message).toContain("regular file");
+
+            const large = NodePath.join(dir, "large.txt");
+            NodeFS.writeFileSync(large, "a".repeat(256 * 1024 + 1));
+            const tooLarge = yield* fail(large);
+            expect(tooLarge).toMatchObject({ code: "invalid_request" });
+            expect(tooLarge.message).toContain("256 KB");
+
+            const empty = NodePath.join(dir, "empty.txt");
+            NodeFS.writeFileSync(empty, "");
+            const emptyError = yield* fail(empty);
+            expect(emptyError).toMatchObject({ code: "invalid_request" });
+            expect(emptyError.message).toContain("empty");
+
+            const longSecret = NodePath.join(dir, "long.txt");
+            NodeFS.writeFileSync(longSecret, "b".repeat(64_001));
+            const longError = yield* fail(longSecret);
+            expect(longError).toMatchObject({ code: "invalid_request" });
+            expect(longError.message).toContain("64,000");
+          }),
+        );
+        expect((yield* Queue.poll(cards))._tag).toBe("None");
+      }),
+  );
+
+  it.effect.skipIf(!hasKeepassxc)(
+    "vault use and save reject entries changed after the card opened",
+    () =>
+      Effect.gen(function* () {
+        yield* seedThreadAndRun;
+        const cards = yield* Queue.unbounded<CardRecord>();
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(makeServiceLayer(cards)),
+        );
+        const vault = yield* Vault.Vault;
+        const secretRequests = yield* SecretRequests.SecretRequests;
+        const store = yield* VaultStore.VaultStore;
+
+        yield* vault.agentSave({
+          name: "Use Changed FAKE",
+          secret: "FAKE_USE_ORIGINAL",
+          projectId: otherProjectId,
+        });
+        const useFiber = yield* service
+          .vaultUse(okScope, { name: "Use Changed FAKE", reason: "Use it." })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const useCard = yield* Queue.take(cards);
+        const original = yield* vault.agentRead({ name: "Use Changed FAKE" });
+        yield* store.remove(original.id);
+        yield* store.create({
+          name: "Use Changed FAKE",
+          username: "",
+          url: "",
+          secret: "FAKE_USE_REPLACED",
+          notes: "",
+          projectIds: [otherProjectId],
+        });
+        yield* secretRequests.answer({
+          threadId,
+          turnItemId: useCard.turnItemId,
+          answer: { type: "approve" },
+        });
+        yield* TestClock.adjust("1 second");
+        const useError = yield* Fiber.join(useFiber).pipe(Effect.flip);
+        expect(useError).toMatchObject({ code: "invalid_request" });
+        expect(useError.message).toContain("changed");
+
+        yield* vault.agentSave({
+          name: "No Username FAKE",
+          secret: "FAKE_NO_USERNAME",
+          projectId: otherProjectId,
+        });
+        const usernameError = yield* service
+          .vaultUse(okScope, {
+            name: "No Username FAKE",
+            field: "username",
+            reason: "Need the username.",
+          })
+          .pipe(Effect.flip);
+        expect(usernameError).toMatchObject({ code: "invalid_request" });
+        expect((yield* Queue.poll(cards))._tag).toBe("None");
+
+        const saveNewFiber = yield* service
+          .vaultSave(okScope, { name: "New Race FAKE", reason: "Save a new entry." })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const saveNewCard = yield* Queue.take(cards);
+        yield* vault.agentSave({
+          name: "New Race FAKE",
+          secret: "FAKE_ADDED_WHILE_CARD_OPEN",
+          projectId: otherProjectId,
+        });
+        yield* secretRequests.answer({
+          threadId,
+          turnItemId: saveNewCard.turnItemId,
+          answer: { type: "save", secret: "FAKE_TYPED_WHILE_CARD_OPEN" },
+        });
+        yield* TestClock.adjust("1 second");
+        const newError = yield* Fiber.join(saveNewFiber).pipe(Effect.flip);
+        expect(newError).toMatchObject({ code: "invalid_request" });
+        expect(newError.message).toContain("Ask again");
+        expect((yield* vault.agentRead({ name: "New Race FAKE" })).secret).toBe(
+          "FAKE_ADDED_WHILE_CARD_OPEN",
+        );
+
+        yield* withTempDir((dir) =>
+          Effect.gen(function* () {
+            const file = NodePath.join(dir, "replace.txt");
+            NodeFS.writeFileSync(file, "FAKE_REPLACE_FILE\n");
+            const replaceFiber = yield* service
+              .vaultSave(okScope, {
+                name: "New Race FAKE",
+                file,
+                reason: "Replace from file.",
+              })
+              .pipe(Effect.forkChild({ startImmediately: true }));
+            const replaceCard = yield* Queue.take(cards);
+            const current = yield* vault.agentRead({ name: "New Race FAKE" });
+            yield* store.remove(current.id);
+            yield* store.create({
+              name: "New Race FAKE",
+              username: "",
+              url: "",
+              secret: "FAKE_REPLACEMENT_ENTRY",
+              notes: "",
+              projectIds: [otherProjectId],
+            });
+            yield* secretRequests.answer({
+              threadId,
+              turnItemId: replaceCard.turnItemId,
+              answer: { type: "approve" },
+            });
+            yield* TestClock.adjust("1 second");
+            const replaceError = yield* Fiber.join(replaceFiber).pipe(Effect.flip);
+            expect(replaceError).toMatchObject({ code: "invalid_request" });
+            expect(replaceError.message).toContain("changed");
+            expect((yield* vault.agentRead({ name: "New Race FAKE" })).secret).toBe(
+              "FAKE_REPLACEMENT_ENTRY",
+            );
+          }),
+        );
+
+        const goneFiber = yield* service
+          .vaultSave(okScope, { name: "New Race FAKE", reason: "Replace by typing." })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const goneCard = yield* Queue.take(cards);
+        const goneEntry = yield* vault.agentRead({ name: "New Race FAKE" });
+        yield* store.remove(goneEntry.id);
+        yield* secretRequests.answer({
+          threadId,
+          turnItemId: goneCard.turnItemId,
+          answer: { type: "save", secret: "FAKE_FOR_GONE_ENTRY" },
+        });
+        yield* TestClock.adjust("1 second");
+        const goneError = yield* Fiber.join(goneFiber).pipe(Effect.flip);
+        expect(goneError).toMatchObject({ code: "invalid_request" });
+        expect(goneError.message).toContain("Ask again");
+        const goneRead = yield* vault.agentRead({ name: "New Race FAKE" }).pipe(Effect.flip);
+        expect(goneRead.reason).toBe("not_found");
       }),
   );
 });

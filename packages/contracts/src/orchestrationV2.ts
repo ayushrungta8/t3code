@@ -2171,7 +2171,8 @@ export type OrchestrationV2SecretRequestField = typeof OrchestrationV2SecretRequ
 export const OrchestrationV2SecretRequestVault = Schema.Struct({
   action: Schema.Literals(["use", "save"]),
   name: TrimmedNonEmptyString,
-  project: Schema.optional(ProjectId),
+  /** The project's title; cards shown to the owner never carry a raw project id. */
+  project: TrimmedNonEmptyString,
   replaces: Schema.optional(Schema.Boolean),
   file: Schema.optional(Schema.String),
   input: Schema.Boolean,

@@ -118,6 +118,7 @@ import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
+import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -129,6 +130,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -1860,6 +1862,7 @@ const make = Effect.gen(function* () {
   });
   const secretRequests = yield* SecretRequests.SecretRequests;
   const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const vaultService = yield* Effect.serviceOption(Vault.Vault);
   const requireVault = () =>
     Effect.fromOption(vaultService).pipe(
@@ -2424,6 +2427,9 @@ const make = Effect.gen(function* () {
       secretStatus: "pending" | "cancelled",
     ) => Effect.Effect<void, OrchestratorMcpFailure>;
   }) {
+    // Only this call can hand the agent its ref, so the card must not
+    // outlive it: a timeout, a failed wait or an aborted call closes it as
+    // cancelled.
     const closeCard = input
       .record("cancelled")
       .pipe(
@@ -2471,6 +2477,9 @@ const make = Effect.gen(function* () {
               yield* input.record("cancelled");
               return { kind: "cancelled" as const };
             }
+            // A steering restart replaced the run's root, so this request belonged to
+            // the superseded attempt: its card can never be answered into that attempt,
+            // and the call must stop blocking the agent's turn.
             if (current.rootNodeId !== input.nodeId) {
               yield* input.record("cancelled");
               return { kind: "cancelled" as const };
@@ -2490,6 +2499,8 @@ const make = Effect.gen(function* () {
       (_, exit) => (Exit.isSuccess(exit) && Option.isSome(exit.value) ? Effect.void : closeCard),
     );
     if (Option.isSome(answered) && answered.value.kind === "cancelled_in_run") {
+      // Let fast steers reach the provider before returning cancelled; bounded so adapters
+      // whose steer waits on tool return (ACP, Cursor) never stall.
       yield* threadManagement
         .awaitActiveSteerDelivery(input.threadId)
         .pipe(Effect.timeoutOption(Duration.millis(SECRET_REQUEST_STEER_DELIVERY_WAIT_MS)));
@@ -3458,9 +3469,14 @@ const make = Effect.gen(function* () {
         .agentRead({ name: input.name })
         .pipe(Effect.mapError(vaultFailure));
       const field = input.field ?? "secret";
+      if (field === "username" && entry.username.trim() === "") {
+        return yield* failure("invalid_request", "This vault entry has no username.");
+      }
       const delivery = input.delivery ?? "file";
       const valueOf = (valueEntry: VaultEntry) =>
         field === "username" ? valueEntry.username : valueEntry.secret;
+      // Every call gets a fresh key, so an earlier approval or file can never be reused.
+      const callKey = yield* random.uuidV4();
       const deliver = (
         value: string,
         requestKeyValue: string,
@@ -3481,16 +3497,17 @@ const make = Effect.gen(function* () {
                 Effect.mapError((error) => failure("orchestration_error", error.message)),
                 Effect.map((file) => ({ status: "saved" as const, file })),
               );
-      const callKey = `vault-use:${yield* requestKey(input.clientRequestId)}`;
+      const savePastedKey = `vault-use:${callKey}`;
       if (entry.projectIds.includes(projectId)) {
-        return yield* deliver(valueOf(entry), callKey);
+        return yield* deliver(valueOf(entry), savePastedKey);
       }
+      const project = yield* requireProject(projectId);
       const { run, nodeId } = yield* latestCardRun(
         threadScope,
         parent,
         "Vault approval requires an active run owned by this MCP provider session.",
       );
-      const key = `${run.id}:${yield* requestKey(input.clientRequestId)}`;
+      const key = `${run.id}:${callKey}`;
       const turnItemId = TurnItemId.make(
         `turn-item:secret-request:vault-use:${stablePart(threadId)}:${stablePart(key)}`,
       );
@@ -3509,7 +3526,7 @@ const make = Effect.gen(function* () {
             turnItemId,
             label: entry.name,
             reason: input.reason,
-            vault: { action: "use", name: entry.name, project: projectId, input: false },
+            vault: { action: "use", name: entry.name, project: project.title, input: false },
             secretStatus,
           })
           .pipe(
@@ -3533,7 +3550,13 @@ const make = Effect.gen(function* () {
       const approved = yield* vault
         .agentRead({ name: input.name })
         .pipe(Effect.mapError(vaultFailure));
-      return yield* deliver(valueOf(approved), callKey);
+      if (approved.id !== entry.id) {
+        return yield* failure(
+          "invalid_request",
+          "That vault entry changed while the card was open. Ask again.",
+        );
+      }
+      return yield* deliver(valueOf(approved), savePastedKey);
     }),
 
     vaultSave: Effect.fn("OrchestratorMcpService.vaultSave")(function* (scope, input) {
@@ -3550,6 +3573,19 @@ const make = Effect.gen(function* () {
       const replaces = existing !== undefined;
       let fileValue: string | undefined;
       if (input.file !== undefined) {
+        if (!path.isAbsolute(input.file)) {
+          return yield* failure("invalid_request", "The file must be an absolute path.");
+        }
+        const info = yield* fileSystem.stat(input.file).pipe(Effect.option);
+        if (Option.isNone(info)) {
+          return yield* failure("invalid_request", `Could not read ${input.file}.`);
+        }
+        if (info.value.type !== "File") {
+          return yield* failure("invalid_request", "The file must be a regular file.");
+        }
+        if (info.value.size > ByteSize.bytes(256 * 1024)) {
+          return yield* failure("invalid_request", "The file is larger than 256 KB.");
+        }
         const raw = yield* fileSystem
           .readFileString(input.file)
           .pipe(Effect.mapError(() => failure("invalid_request", `Could not read ${input.file}.`)));
@@ -3558,22 +3594,26 @@ const make = Effect.gen(function* () {
           return yield* failure("invalid_request", "The file is empty.");
         }
         if (fileValue.length > 64_000) {
-          return yield* failure("invalid_request", "The file is too large for a vault secret.");
+          return yield* failure(
+            "invalid_request",
+            "The file is too large for a vault secret (64,000 characters max).",
+          );
         }
       }
+      const project = yield* requireProject(projectId);
       const { run, nodeId } = yield* latestCardRun(
         threadScope,
         parent,
         "Saving to the vault requires an active run owned by this MCP provider session.",
       );
-      const key = `${run.id}:${yield* requestKey(input.clientRequestId)}`;
+      const key = `${run.id}:${yield* random.uuidV4()}`;
       const turnItemId = TurnItemId.make(
         `turn-item:secret-request:vault-save:${stablePart(threadId)}:${stablePart(key)}`,
       );
       const vaultCard: OrchestrationV2SecretRequestVault = {
         action: "save",
         name: input.name,
-        project: projectId,
+        project: project.title,
         ...(replaces ? { replaces: true } : {}),
         ...(input.file === undefined ? {} : { file: input.file }),
         input: input.file === undefined,
@@ -3614,6 +3654,31 @@ const make = Effect.gen(function* () {
         record,
       });
       if (status !== "saved") return { status, note: SECRET_REQUEST_UNSAVED_NOTE[status] };
+      const current = yield* vault.agentRead({ name: input.name }).pipe(
+        Effect.asSome,
+        Effect.catchTags({
+          VaultError: (error) =>
+            error.reason === "not_found"
+              ? Effect.succeed(Option.none<VaultEntry>())
+              : Effect.fail(vaultFailure(error)),
+        }),
+      );
+      if (existing !== undefined) {
+        if (Option.isNone(current)) {
+          return yield* failure("invalid_request", "That vault entry no longer exists. Ask again.");
+        }
+        if (current.value.id !== existing.id) {
+          return yield* failure(
+            "invalid_request",
+            "That vault entry changed while the card was open. Ask again.",
+          );
+        }
+      } else if (Option.isSome(current)) {
+        return yield* failure(
+          "invalid_request",
+          "A vault entry with that name was added while the card was open. Ask again to replace it.",
+        );
+      }
       let secretValue: string;
       if (fileValue !== undefined) {
         secretValue = fileValue;
@@ -3622,7 +3687,7 @@ const make = Effect.gen(function* () {
         if (Option.isNone(secretRef)) {
           return yield* failure(
             "orchestration_error",
-            "The user saved the secret, but it could not be read. Ask again with a new clientRequestId.",
+            "The user saved the secret, but it could not be read. Ask again.",
           );
         }
         secretValue = yield* secretRequests
@@ -5143,6 +5208,7 @@ export const layer: Layer.Layer<
   OrchestratorMcpService,
   never,
   | FileSystem.FileSystem
+  | Path.Path
   | ServerConfig.ServerConfig
   | SecureRandom.SecureRandom
   | Digest.Digest
