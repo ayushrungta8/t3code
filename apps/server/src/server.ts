@@ -150,6 +150,9 @@ import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as Todos from "./todos.ts";
+import * as Vault from "./vault/Vault.ts";
+import * as VaultPin from "./vault/VaultPin.ts";
+import * as VaultStore from "./vault/VaultStore.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
@@ -912,6 +915,11 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       EnvironmentTheme.layer,
       HomeWidgets.layer,
       Todos.layer.pipe(Layer.provide(ProcessRunner.layer)),
+      Vault.layer.pipe(
+        Layer.provideMerge(VaultStore.layer.pipe(Layer.provide(ProcessRunner.layer))),
+        Layer.provideMerge(VaultPin.layer),
+      ),
+    ),
     ),
   ),
   Layer.provideMerge(layerServerSettings),

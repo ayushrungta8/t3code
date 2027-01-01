@@ -181,6 +181,7 @@ import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as Todos from "./todos.ts";
+import * as Vault from "./vault/Vault.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -3460,6 +3461,7 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const todos = yield* Todos.TodoService;
+        const vault = yield* Vault.Vault;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4076,6 +4078,26 @@ const layerWsRpc = (
           [WS_METHODS.todosDelete]: (input) =>
             Effect.annotateCurrentSpan({ "todo.id": input.id }).pipe(
               Effect.andThen(todos.delete(input.id)),
+            ),
+          [WS_METHODS.vaultStatus]: (_input) => vault.status(),
+          [WS_METHODS.vaultCreatePin]: (input) => vault.createPin(input, currentSessionId),
+          [WS_METHODS.vaultUnlock]: (input) => vault.unlock(input, currentSessionId),
+          [WS_METHODS.vaultLock]: (input) => vault.lock(input.token),
+          [WS_METHODS.vaultTouch]: (input) => vault.touch(input.token, currentSessionId),
+          [WS_METHODS.vaultChangePin]: (input) => vault.changePin(input, currentSessionId),
+          [WS_METHODS.vaultList]: (input) => vault.list(input.token, currentSessionId),
+          [WS_METHODS.vaultGet]: (input) =>
+            Effect.annotateCurrentSpan({ "vault.entry.id": input.id }).pipe(
+              Effect.andThen(vault.get(input, currentSessionId)),
+            ),
+          [WS_METHODS.vaultAdd]: (input) => vault.add(input, currentSessionId),
+          [WS_METHODS.vaultEdit]: (input) =>
+            Effect.annotateCurrentSpan({ "vault.entry.id": input.id }).pipe(
+              Effect.andThen(vault.edit(input, currentSessionId)),
+            ),
+          [WS_METHODS.vaultDelete]: (input) =>
+            Effect.annotateCurrentSpan({ "vault.entry.id": input.id }).pipe(
+              Effect.andThen(vault.delete(input, currentSessionId)),
             ),
           [WS_METHODS.scheduledTasksDelete]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(

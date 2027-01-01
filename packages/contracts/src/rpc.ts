@@ -518,6 +518,20 @@ import {
   TodoSetDoneInput,
 } from "./todo.ts";
 import {
+  VaultAddInput,
+  VaultChangePinInput,
+  VaultEditInput,
+  VaultEntry,
+  VaultEntryInput,
+  VaultError,
+  VaultListResult,
+  VaultPinInput,
+  VaultSession,
+  VaultStatus,
+  VaultStatusInput,
+  VaultTokenInput,
+} from "./vault.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -742,6 +756,17 @@ export const WS_METHODS = {
   todosEdit: "todos.edit",
   todosSetDone: "todos.setDone",
   todosDelete: "todos.delete",
+  vaultStatus: "vault.status",
+  vaultCreatePin: "vault.createPin",
+  vaultUnlock: "vault.unlock",
+  vaultLock: "vault.lock",
+  vaultTouch: "vault.touch",
+  vaultChangePin: "vault.changePin",
+  vaultList: "vault.list",
+  vaultGet: "vault.get",
+  vaultAdd: "vault.add",
+  vaultEdit: "vault.edit",
+  vaultDelete: "vault.delete",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -2791,6 +2816,72 @@ const WsTodosDeleteRpc = Rpc.make(WS_METHODS.todosDelete, {
   error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
 });
 
+const WsVaultStatusRpc = Rpc.make(WS_METHODS.vaultStatus, {
+  payload: VaultStatusInput,
+  success: VaultStatus,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultCreatePinRpc = Rpc.make(WS_METHODS.vaultCreatePin, {
+  payload: VaultPinInput,
+  success: VaultSession,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultUnlockRpc = Rpc.make(WS_METHODS.vaultUnlock, {
+  payload: VaultPinInput,
+  success: VaultSession,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultLockRpc = Rpc.make(WS_METHODS.vaultLock, {
+  payload: VaultTokenInput,
+  success: Schema.Void,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultTouchRpc = Rpc.make(WS_METHODS.vaultTouch, {
+  payload: VaultTokenInput,
+  success: Schema.Void,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultChangePinRpc = Rpc.make(WS_METHODS.vaultChangePin, {
+  payload: VaultChangePinInput,
+  success: VaultSession,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultListRpc = Rpc.make(WS_METHODS.vaultList, {
+  payload: VaultTokenInput,
+  success: VaultListResult,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultGetRpc = Rpc.make(WS_METHODS.vaultGet, {
+  payload: VaultEntryInput,
+  success: VaultEntry,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultAddRpc = Rpc.make(WS_METHODS.vaultAdd, {
+  payload: VaultAddInput,
+  success: VaultEntry,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultEditRpc = Rpc.make(WS_METHODS.vaultEdit, {
+  payload: VaultEditInput,
+  success: VaultEntry,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultDeleteRpc = Rpc.make(WS_METHODS.vaultDelete, {
+  payload: VaultEntryInput,
+  success: Schema.Void,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2962,6 +3053,17 @@ export const WsRpcGroup = RpcGroup.make(
   WsTodosEditRpc,
   WsTodosSetDoneRpc,
   WsTodosDeleteRpc,
+  WsVaultStatusRpc,
+  WsVaultCreatePinRpc,
+  WsVaultUnlockRpc,
+  WsVaultLockRpc,
+  WsVaultTouchRpc,
+  WsVaultChangePinRpc,
+  WsVaultListRpc,
+  WsVaultGetRpc,
+  WsVaultAddRpc,
+  WsVaultEditRpc,
+  WsVaultDeleteRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,
