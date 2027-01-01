@@ -186,12 +186,15 @@ function VaultSessionView({
   const sessionRef = useRef<VaultSession | null>(null);
   const lastTouchAtRef = useRef(0);
   const mountedRef = useRef(true);
+  // Replies for an entry the user already left must not fill the editor for another entry.
+  const selectionRequestRef = useRef(0);
 
   const projectNames = new Map(projects.map((project) => [project.id, project.title] as const));
 
   const clearSessionState = (options?: { readonly lockOnServer?: boolean }) => {
     const previous = sessionRef.current;
     sessionRef.current = null;
+    selectionRequestRef.current += 1;
     if (options?.lockOnServer && previous !== null) {
       void vaultLockCmd({ environmentId, input: { token: previous.token } });
     }
@@ -308,6 +311,7 @@ function VaultSessionView({
   };
 
   const loadEntry = async (activeSession: VaultSession, id: VaultEntryId) => {
+    const request = ++selectionRequestRef.current;
     setEntryLoading(true);
     setEntryLoadError(null);
     setActiveEntry(null);
@@ -317,6 +321,7 @@ function VaultSessionView({
       input: { token: activeSession.token, id },
     });
     if (!mountedRef.current || sessionRef.current?.token !== activeSession.token) return;
+    if (selectionRequestRef.current !== request) return;
     setEntryLoading(false);
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return;
@@ -446,6 +451,7 @@ function VaultSessionView({
   };
 
   const applySelection = (next: Selection) => {
+    selectionRequestRef.current += 1;
     setSelection(next);
     setEditorDirty(false);
     setEntryLoadError(null);
@@ -486,7 +492,12 @@ function VaultSessionView({
     setPinPending(true);
     setPinError(null);
     const result = await vaultCreatePinCmd({ environmentId, input: { pin } });
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) {
+      if (result._tag === "Success") {
+        void vaultLockCmd({ environmentId, input: { token: result.value.token } });
+      }
+      return;
+    }
     setPinPending(false);
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return;
@@ -512,7 +523,12 @@ function VaultSessionView({
     setPinError(null);
     setAttemptsLeft(null);
     const result = await vaultUnlockCmd({ environmentId, input: { pin } });
-    if (!mountedRef.current) return false;
+    if (!mountedRef.current) {
+      if (result._tag === "Success") {
+        void vaultLockCmd({ environmentId, input: { token: result.value.token } });
+      }
+      return false;
+    }
     setPinPending(false);
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return false;
@@ -575,6 +591,7 @@ function VaultSessionView({
 
   const handleSave = async (draft: VaultEntryDraft): Promise<VaultSaveResult> => {
     if (session === null) return { ok: false };
+    const request = selectionRequestRef.current;
     setSaving(true);
     const isCreate = selection.kind === "create";
     const result = isCreate
@@ -607,7 +624,7 @@ function VaultSessionView({
         : null;
     if (!mountedRef.current) return { ok: false };
     setSaving(false);
-    if (result === null) return { ok: false };
+    if (result === null || sessionRef.current?.token !== session.token) return { ok: false };
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return { ok: false };
       return {
@@ -631,6 +648,7 @@ function VaultSessionView({
         ? prev.map((item) => (item.id === summary.id ? summary : item))
         : [...prev, summary];
     });
+    if (selectionRequestRef.current !== request) return { ok: true };
     setActiveEntry(saved);
     setSelection({ kind: "edit", id: saved.id });
     setEditorDirty(false);
@@ -642,18 +660,21 @@ function VaultSessionView({
     if (session === null || selection.kind !== "edit") return null;
     setDeleting(true);
     const targetId = selection.id;
+    const request = selectionRequestRef.current;
     const result = await vaultDeleteCmd({
       environmentId,
       input: { token: session.token, id: targetId },
     });
     if (!mountedRef.current) return null;
     setDeleting(false);
+    if (sessionRef.current?.token !== session.token) return null;
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return null;
       return handleVaultFailure(squashAtomCommandFailure(result));
     }
     slideIdle(session.idleMs);
     setEntries((prev) => prev.filter((item) => item.id !== targetId));
+    if (selectionRequestRef.current !== request) return null;
     setSelection({ kind: "none" });
     setActiveEntry(null);
     setEditorDirty(false);
