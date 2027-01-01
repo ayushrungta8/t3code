@@ -382,6 +382,9 @@ export type RuntimeRequestId = typeof RuntimeRequestId.Type;
 export const ScheduledTaskId = makeEntityId("ScheduledTaskId");
 export const HomeWidgetId = makeEntityId("HomeWidgetId");
 export type HomeWidgetId = typeof HomeWidgetId.Type;
+/** Taskwarrior task UUID. */
+export const TodoId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("TodoId"));
+export type TodoId = typeof TodoId.Type;
 /** A one-use handle to a secret the user entered for an agent; the agent never sees the value. */
 export const SecretRef = makeEntityId("SecretRef");
 export type SecretRef = typeof SecretRef.Type;

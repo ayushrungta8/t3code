@@ -180,6 +180,7 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
+import * as Todos from "./todos.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -3458,6 +3459,7 @@ const layerWsRpc = (
         const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
+        const todos = yield* Todos.TodoService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4060,6 +4062,20 @@ const layerWsRpc = (
           [WS_METHODS.homeWidgetsDelete]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
               Effect.andThen(homeWidgets.delete(input.id)),
+            ),
+          [WS_METHODS.todosSubscribe]: (_input) => todos.subscribeList(),
+          [WS_METHODS.todosAdd]: (input) => todos.add(input),
+          [WS_METHODS.todosEdit]: (input) =>
+            Effect.annotateCurrentSpan({ "todo.id": input.id }).pipe(
+              Effect.andThen(todos.edit(input)),
+            ),
+          [WS_METHODS.todosSetDone]: (input) =>
+            Effect.annotateCurrentSpan({ "todo.id": input.id }).pipe(
+              Effect.andThen(todos.setDone(input)),
+            ),
+          [WS_METHODS.todosDelete]: (input) =>
+            Effect.annotateCurrentSpan({ "todo.id": input.id }).pipe(
+              Effect.andThen(todos.delete(input.id)),
             ),
           [WS_METHODS.scheduledTasksDelete]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(

@@ -507,6 +507,17 @@ import {
   HomeWidgetListResult,
 } from "./homeWidget.ts";
 import {
+  TodoAddInput,
+  TodoDeleteInput,
+  TodoDeleteResult,
+  TodoEditInput,
+  TodoError,
+  TodoItem,
+  TodoListInput,
+  TodoListResult,
+  TodoSetDoneInput,
+} from "./todo.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -726,6 +737,11 @@ export const WS_METHODS = {
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
+  todosSubscribe: "todos.subscribe",
+  todosAdd: "todos.add",
+  todosEdit: "todos.edit",
+  todosSetDone: "todos.setDone",
+  todosDelete: "todos.delete",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
@@ -2744,6 +2760,37 @@ const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
   error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
 });
 
+const WsTodosSubscribeRpc = Rpc.make(WS_METHODS.todosSubscribe, {
+  payload: TodoListInput,
+  success: TodoListResult,
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsTodosAddRpc = Rpc.make(WS_METHODS.todosAdd, {
+  payload: TodoAddInput,
+  success: TodoItem,
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+});
+
+const WsTodosEditRpc = Rpc.make(WS_METHODS.todosEdit, {
+  payload: TodoEditInput,
+  success: TodoItem,
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+});
+
+const WsTodosSetDoneRpc = Rpc.make(WS_METHODS.todosSetDone, {
+  payload: TodoSetDoneInput,
+  success: TodoItem,
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+});
+
+const WsTodosDeleteRpc = Rpc.make(WS_METHODS.todosDelete, {
+  payload: TodoDeleteInput,
+  success: TodoDeleteResult,
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2910,6 +2957,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,
+  WsTodosSubscribeRpc,
+  WsTodosAddRpc,
+  WsTodosEditRpc,
+  WsTodosSetDoneRpc,
+  WsTodosDeleteRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,
