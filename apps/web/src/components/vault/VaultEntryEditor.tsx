@@ -325,7 +325,7 @@ export function VaultEntryEditor({
               <Label htmlFor={secretId}>
                 <T>Secret</T>
               </Label>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 text-sm">
                 <InlineButton
                   type="button"
                   tone="muted"
