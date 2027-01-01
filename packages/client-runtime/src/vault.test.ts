@@ -1,17 +1,27 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { VaultEntryId } from "@t3tools/contracts/vault";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  extractVaultUrlHost,
   filterAndSortVaultEntries,
   filterVaultEntries,
+  isMultilineVaultSecret,
   isValidVaultEntryForm,
   isValidVaultPin,
+  isVaultEntryDirty,
   normalizeVaultEntryForm,
+  parseVaultFailure,
+  safeVaultHttpUrl,
+  sanitizeVaultPinInput,
+  shouldSendVaultTouch,
   sortVaultEntries,
   validateVaultEntryForm,
   vaultErrorAction,
+  vaultIdleState,
   vaultLockoutCountdown,
   vaultPinIssue,
+  vaultSecretLineCount,
 } from "./vault.ts";
 
 const entries = [
@@ -174,5 +184,77 @@ describe("vault form validation", () => {
         notes: "ok 😀",
       }),
     ).toBe(true);
+  });
+});
+
+describe("vault UI helpers", () => {
+  it("extracts hosts and allows only http(s) URLs", () => {
+    expect(extractVaultUrlHost("https://api.example.test/v1?x=1")).toBe("api.example.test");
+    expect(extractVaultUrlHost("example.test/login")).toBe("example.test");
+    expect(extractVaultUrlHost("   ")).toBe("");
+    expect(safeVaultHttpUrl("https://example.test/path")).toBe("https://example.test/path");
+    expect(safeVaultHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeVaultHttpUrl("example.test")).toBeNull();
+  });
+
+  it("tracks idle warning, expiry, touch throttle, and PIN input", () => {
+    expect(sanitizeVaultPinInput("12a3-456789012345")).toBe("123456789012");
+    expect(shouldSendVaultTouch(0, 29_999)).toBe(false);
+    expect(shouldSendVaultTouch(0, 30_000)).toBe(true);
+    expect(vaultIdleState(100_000, 69_000)).toEqual({
+      expired: false,
+      warning: false,
+      remainingMs: 31_000,
+      label: "0:31",
+    });
+    expect(vaultIdleState(100_000, 75_000)).toEqual({
+      expired: false,
+      warning: true,
+      remainingMs: 25_000,
+      label: "0:25",
+    });
+    expect(vaultIdleState(100_000, 100_000)).toEqual({
+      expired: true,
+      warning: false,
+      remainingMs: 0,
+      label: "0:00",
+    });
+  });
+
+  it("detects multiline secrets, dirty edits, and typed failures", () => {
+    expect(isMultilineVaultSecret("FAKE-single")).toBe(false);
+    expect(isMultilineVaultSecret("line1\nline2")).toBe(true);
+    expect(vaultSecretLineCount("line1\r\nline2\nline3")).toBe(3);
+
+    const p1 = "p1" as ProjectId;
+    const p2 = "p2" as ProjectId;
+    const base = {
+      name: "Entry",
+      username: "user",
+      url: "https://example.test",
+      secret: "FAKE-secret",
+      notes: "line1\nline2",
+      projectIds: [p1, p2],
+    };
+    expect(
+      isVaultEntryDirty(base, {
+        ...base,
+        name: "  Entry  ",
+        notes: "line1\r\nline2",
+        projectIds: [p2, p1],
+      }),
+    ).toBe(false);
+    expect(isVaultEntryDirty(base, { ...base, projectIds: [p1] })).toBe(true);
+    expect(isVaultEntryDirty(base, { ...base, secret: "FAKE-other" })).toBe(true);
+
+    expect(parseVaultFailure({ _tag: "EnvironmentAuthorizationError" })).toEqual({
+      kind: "unauthorized",
+    });
+    expect(parseVaultFailure({ _tag: "VaultError", reason: "wrong_pin", attemptsLeft: 2 })).toEqual(
+      {
+        kind: "vault",
+        error: { reason: "wrong_pin", attemptsLeft: 2 },
+      },
+    );
   });
 });

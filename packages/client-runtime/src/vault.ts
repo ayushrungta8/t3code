@@ -1,6 +1,10 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { VaultEntrySummary, VaultFailureReason } from "@t3tools/contracts/vault";
 
 export type VaultSearchableEntry = Pick<VaultEntrySummary, "id" | "name" | "username" | "url">;
+
+export const VAULT_TOUCH_INTERVAL_MS = 30_000;
+export const VAULT_RELOCK_WARNING_MS = 30_000;
 
 const queryTokens = (search: string): ReadonlyArray<string> =>
   search
@@ -232,4 +236,132 @@ export function validateVaultEntryForm(values: VaultEntryFormValues): VaultEntry
 
 export function isValidVaultEntryForm(values: VaultEntryFormValues): boolean {
   return Object.keys(validateVaultEntryForm(values)).length === 0;
+}
+
+export function extractVaultUrlHost(url: string): string {
+  const trimmed = url.trim();
+  if (trimmed.length === 0) return "";
+  try {
+    return new URL(trimmed).host;
+  } catch {
+    try {
+      return new URL(`https://${trimmed}`).host;
+    } catch {
+      return trimmed;
+    }
+  }
+}
+
+export function safeVaultHttpUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (trimmed.length === 0) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeVaultPinInput(raw: string): string {
+  return raw.replace(/\D+/g, "").slice(0, VAULT_PIN_MAX_LENGTH);
+}
+
+export function isMultilineVaultSecret(secret: string): boolean {
+  return secret.includes("\n") || secret.includes("\r");
+}
+
+export function vaultSecretLineCount(secret: string): number {
+  if (secret.length === 0) return 0;
+  return normalizeVaultText(secret).split("\n").length;
+}
+
+export interface VaultIdleState {
+  readonly expired: boolean;
+  readonly warning: boolean;
+  readonly remainingMs: number;
+  readonly label: string;
+}
+
+export function vaultIdleState(
+  deadlineMs: number | null,
+  nowMs: number,
+  warningMs = VAULT_RELOCK_WARNING_MS,
+): VaultIdleState {
+  if (deadlineMs === null || !Number.isFinite(deadlineMs)) {
+    return { expired: false, warning: false, remainingMs: 0, label: "" };
+  }
+  const remainingMs = Math.max(0, deadlineMs - nowMs);
+  if (remainingMs === 0) {
+    return { expired: true, warning: false, remainingMs: 0, label: "0:00" };
+  }
+  return {
+    expired: false,
+    warning: remainingMs <= warningMs,
+    remainingMs,
+    label: formatVaultCountdown(remainingMs),
+  };
+}
+
+export function shouldSendVaultTouch(
+  lastTouchAtMs: number,
+  nowMs: number,
+  intervalMs = VAULT_TOUCH_INTERVAL_MS,
+): boolean {
+  return nowMs - lastTouchAtMs >= intervalMs;
+}
+
+export interface VaultEntryDraft extends VaultEntryFormValues {
+  readonly projectIds: ReadonlyArray<ProjectId>;
+}
+
+export function normalizeVaultProjectIds(ids: ReadonlyArray<ProjectId>): ProjectId[] {
+  return [...new Set(ids)].sort();
+}
+
+export function isVaultEntryDirty(initial: VaultEntryDraft, current: VaultEntryDraft): boolean {
+  const a = normalizeVaultEntryForm(initial);
+  const b = normalizeVaultEntryForm(current);
+  if (
+    a.name !== b.name ||
+    a.username !== b.username ||
+    a.url !== b.url ||
+    a.secret !== b.secret ||
+    a.notes !== b.notes
+  ) {
+    return true;
+  }
+  const aProjects = normalizeVaultProjectIds(initial.projectIds);
+  const bProjects = normalizeVaultProjectIds(current.projectIds);
+  if (aProjects.length !== bProjects.length) return true;
+  return aProjects.some((id, index) => id !== bProjects[index]);
+}
+
+export type ParsedVaultFailure =
+  | { readonly kind: "unauthorized" }
+  | { readonly kind: "vault"; readonly error: VaultFailureLike }
+  | { readonly kind: "unknown"; readonly message?: string };
+
+export function parseVaultFailure(error: unknown): ParsedVaultFailure {
+  if (typeof error === "object" && error !== null) {
+    const record = error as Record<string, unknown>;
+    if (record._tag === "EnvironmentAuthorizationError") {
+      return { kind: "unauthorized" };
+    }
+    if (record._tag === "VaultError" && typeof record.reason === "string") {
+      return {
+        kind: "vault",
+        error: {
+          reason: record.reason as VaultFailureReason,
+          ...(typeof record.attemptsLeft === "number" ? { attemptsLeft: record.attemptsLeft } : {}),
+          ...(typeof record.lockedUntil === "string" ? { lockedUntil: record.lockedUntil } : {}),
+          ...(typeof record.message === "string" ? { message: record.message } : {}),
+        },
+      };
+    }
+    if (typeof record.message === "string") {
+      return { kind: "unknown", message: record.message };
+    }
+  }
+  return { kind: "unknown" };
 }
