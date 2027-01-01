@@ -148,7 +148,7 @@ export function connectedTodoEnvironments(
   return environments;
 }
 
-export function environmentSupportsTodos(
+function environmentSupportsTodos(
   capabilities: { readonly todos?: boolean } | null | undefined,
 ): boolean {
   return capabilities?.todos === true;
