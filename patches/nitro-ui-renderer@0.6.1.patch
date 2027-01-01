@@ -3884,6 +3884,22 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe9
    }
  
    val markedRange: TextRange?
+@@ -106,6 +174,15 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+ 
+   override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+     val connection = super.onCreateInputConnection(outAttrs) ?: return null
++    // SwiftKey capitalizes every new line of a multi-line text field, even a visible password.
++    // It leaves the text alone without the text class, and then needs "none" for Enter to add a line.
++    val exactLines =
++      EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
++    if ((outAttrs.inputType and exactLines) == exactLines) {
++      outAttrs.inputType = outAttrs.inputType and EditorInfo.TYPE_MASK_CLASS.inv()
++      outAttrs.imeOptions =
++        (outAttrs.imeOptions and EditorInfo.IME_MASK_ACTION.inv()) or EditorInfo.IME_ACTION_NONE
++    }
+     return TextInputConnection(connection, this)
+   }
+ }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
 index 1fdd6db1f29c8de284a8b6a234690ba7922e2989..63141b2e9c039e45c2d4406aa65458eb96c9c33d 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
