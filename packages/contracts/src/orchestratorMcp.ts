@@ -1212,6 +1212,94 @@ export const OrchestratorMcpRequestSecretResult = Schema.Union([
 ]);
 export type OrchestratorMcpRequestSecretResult = typeof OrchestratorMcpRequestSecretResult.Type;
 
+const VaultSecretTimeout = Schema.optional(
+  Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 60 * 60 * 1_000 })),
+);
+
+export const OrchestratorMcpVaultListInput = Schema.Struct({});
+export type OrchestratorMcpVaultListInput = typeof OrchestratorMcpVaultListInput.Type;
+
+export const OrchestratorMcpVaultEntry = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  username: Schema.String,
+  url: Schema.String,
+  needsApproval: Schema.Boolean,
+});
+export type OrchestratorMcpVaultEntry = typeof OrchestratorMcpVaultEntry.Type;
+
+export const OrchestratorMcpVaultListResult = Schema.Struct({
+  entries: Schema.Array(OrchestratorMcpVaultEntry),
+});
+export type OrchestratorMcpVaultListResult = typeof OrchestratorMcpVaultListResult.Type;
+
+export const OrchestratorMcpVaultUseInput = Schema.Struct({
+  name: TrimmedNonEmptyString.annotate({ description: "Saved vault entry name." }),
+  field: Schema.optional(Schema.Literals(["secret", "username"])).annotate({
+    description: "Default `secret`.",
+  }),
+  delivery: Schema.optional(Schema.Literals(["file", "secretRef"])).annotate({
+    description: "`file` (default) for a command; `secretRef` for a T3 tool.",
+  }),
+  reason: TrimmedNonEmptyString.annotate({
+    description: "Why this call needs the entry. Shown on an approval card.",
+  }),
+  timeoutMs: VaultSecretTimeout,
+  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+});
+export type OrchestratorMcpVaultUseInput = typeof OrchestratorMcpVaultUseInput.Type;
+
+export const OrchestratorMcpVaultUseResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("saved"),
+    file: Schema.String.annotate({
+      description:
+        "Owner-only file with the value. Read it in commands via stdin or an env var read from the file; never print it or put the value in arguments. Deleted after 24 hours.",
+    }),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("saved"),
+    secretRef: SecretRef.annotate({
+      description: "One-use. Pass to a T3 tool that accepts a secretRef. You never see the value.",
+    }),
+  }),
+  Schema.Struct({
+    status: Schema.Literals(["declined", "cancelled", "timed_out"]),
+    note: Schema.optional(Schema.String),
+  }),
+]);
+export type OrchestratorMcpVaultUseResult = typeof OrchestratorMcpVaultUseResult.Type;
+
+export const OrchestratorMcpVaultSaveInput = Schema.Struct({
+  name: TrimmedNonEmptyString.annotate({ description: "Entry name to create or replace." }),
+  username: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+  url: Schema.optional(Schema.String.check(Schema.isMaxLength(2_000))),
+  file: Schema.optional(
+    TrimmedNonEmptyString.annotate({
+      description:
+        "File the server reads up front; the approval card names it. Omit to let the user type the value on the card.",
+    }),
+  ),
+  reason: TrimmedNonEmptyString.annotate({
+    description: "What the entry is for. Shown on the approval card.",
+  }),
+  timeoutMs: VaultSecretTimeout,
+  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+});
+export type OrchestratorMcpVaultSaveInput = typeof OrchestratorMcpVaultSaveInput.Type;
+
+export const OrchestratorMcpVaultSaveResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("saved"),
+    name: TrimmedNonEmptyString,
+    replaced: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literals(["declined", "cancelled", "timed_out"]),
+    note: Schema.optional(Schema.String),
+  }),
+]);
+export type OrchestratorMcpVaultSaveResult = typeof OrchestratorMcpVaultSaveResult.Type;
+
 export const OrchestratorMcpEnvironmentLinkInput = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId).annotate({
     description:

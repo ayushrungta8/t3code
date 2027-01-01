@@ -41,6 +41,9 @@ export type T3McpToolSummaryAction =
   | "question-read"
   | "question-respond"
   | "secret-request"
+  | "vault-list"
+  | "vault-use"
+  | "vault-save"
   | "worktree-handoff"
   | "worktree-list"
   | "worktree-status"
@@ -466,6 +469,9 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_todo_list: tool(["List", "Listing", "Listed", "to-dos"], "todo-list"),
   t3_todo_update: tool(["Update", "Updating", "Updated", "a to-do"], "todo-update"),
   t3_todo_delete: tool(["Delete", "Deleting", "Deleted", "a to-do"], "todo-delete"),
+  t3_vault_list: tool(["List", "Listing", "Listed", "vault entries"], "vault-list"),
+  t3_vault_use: tool(["Use", "Using", "Used", "a vault entry"], "vault-use"),
+  t3_vault_save: tool(["Save", "Saving", "Saved", "a vault entry"], "vault-save"),
   t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   t3_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],

@@ -96,6 +96,8 @@ import { HomeWidgetToolkit } from "./toolkits/homeWidgets/tools.ts";
 import * as HomeWidgetHandlers from "./toolkits/homeWidgets/handlers.ts";
 import { TodoToolkit } from "./toolkits/todos/tools.ts";
 import * as TodoHandlers from "./toolkits/todos/handlers.ts";
+import { VaultToolkit } from "./toolkits/vault/tools.ts";
+import * as VaultHandlers from "./toolkits/vault/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
@@ -1683,6 +1685,10 @@ const layerEnvironmentToolkit = servedToolkitRegistration(
   EnvironmentHandlers.layer,
 ).pipe(Layer.provide(ThreadCommandExecutor.layer));
 
+const layerVaultToolkit = servedToolkitRegistration(VaultToolkit, VaultHandlers.layer).pipe(
+  Layer.provide(OrchestratorMcpService.layer),
+);
+
 const layerThemeToolkit = servedToolkitRegistration(ThemeToolkit, ThemeHandlers.layer).pipe(
   Layer.provide(ThreadCommandExecutor.layer),
 );
@@ -1783,6 +1789,7 @@ export const layerTools = Layer.mergeAll(
   layerProjectRegistration,
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
+  layerVaultToolkit,
   layerThemeToolkit,
   layerHomeWidgetToolkit,
   layerTodoToolkit,

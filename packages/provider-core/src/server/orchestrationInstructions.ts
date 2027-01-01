@@ -46,6 +46,7 @@ Ordinary coding tasks need no T3 tools.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. If \`sudo -n\` needs a password, reuse this thread's valid sudo file (<24h, same user@host), else \`delivery: "file"\`. \`sudo -S -p '' <cmd> < "$file"\` (other input: file arg). Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
 - Agreed to leave something for later, or the user asks for a to-do: \`t3_todo_add\`. Asked what is left or deferred, in any thread: \`t3_todo_list\`. Not for this turn's own steps.
+- Saved credentials in the vault: \`t3_vault_list\` shows entries; \`t3_vault_use\` delivers one to a command or T3 tool; \`t3_vault_save\` saves one after the user's card. Never paste a vault value in chat.
 ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
     // Leading with the tool makes a harness that reads its description peek at T3's theme before a project edit.
     themeRouting

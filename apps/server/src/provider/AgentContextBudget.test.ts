@@ -29,6 +29,9 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
 import * as HomeWidgets from "../homeWidgets.ts";
 import * as Todos from "../todos.ts";
+import * as Vault from "../vault/Vault.ts";
+import * as VaultPin from "../vault/VaultPin.ts";
+import * as VaultStore from "../vault/VaultStore.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as IssueService from "../issue/IssueService.ts";
@@ -200,6 +203,15 @@ const layerSecrets = Layer.mergeAll(
   T3ProjectFileLoader.layer,
 ).pipe(Layer.provideMerge(layerBase));
 
+const layerVault = Vault.layer.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      VaultStore.layer.pipe(Layer.provide(layerSecrets)),
+      VaultPin.layer.pipe(Layer.provide(layerSecrets)),
+    ),
+  ),
+);
+
 const layerIdentityAndStores = Layer.mergeAll(
   ServerEnvironment.layer,
   AssetSigner.layer,
@@ -228,6 +240,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   IssueTrackerBindings.layer,
   ProjectFaviconResolver.layer,
   RepositoryIdentityResolver.layer,
+  layerVault,
 ).pipe(Layer.provideMerge(layerSecrets));
 
 const layerVcs = Layer.mergeAll(

@@ -601,6 +601,75 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "vault-list": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Listed vault entries ${{ count }} time`,
+                other: part`Listed vault entries ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to list vault entries ${{ count }} time`,
+                other: part`Tried to list vault entries ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "vault-use": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Used a vault entry ${{ count }} time`,
+                other: part`Used vault entries ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to use a vault entry ${{ count }} time`,
+                other: part`Tried to use vault entries ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "vault-save": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Saved to the vault ${{ count }} time`,
+                other: part`Saved to the vault ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to save to the vault ${{ count }} time`,
+                other: part`Tried to save to the vault ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "worktree-handoff": {
       const count = countEntities(entityIds("worktreePath"));
       label = done

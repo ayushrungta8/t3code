@@ -69,6 +69,9 @@ import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
+import * as Vault from "../src/vault/Vault.ts";
+import * as VaultPin from "../src/vault/VaultPin.ts";
+import * as VaultStore from "../src/vault/VaultStore.ts";
 import * as LayoutCommandApprovals from "../src/workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
@@ -246,9 +249,26 @@ export const makeMcpTestBaseLayer = (options?: {
     Layer.provide(FetchHttpClient.layer),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
+  const layerVaultRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+  const layerVaultDeps = Layer.mergeAll(
+    layerConfig,
+    layerSecrets,
+    ProcessRunner.layer.pipe(Layer.provide(layerVaultRuntime)),
+    layerVaultRuntime,
+  );
+  const layerVault = Vault.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        VaultStore.layer.pipe(Layer.provide(layerVaultDeps), Layer.orDie),
+        VaultPin.layer.pipe(Layer.provide(layerVaultDeps), Layer.orDie),
+      ),
+    ),
+    Layer.orDie,
+  );
   return Layer.mergeAll(
     layerBase,
     layerAdapters,
+    layerVault,
     ...(options?.providerRegistry === undefined ? [] : [options.providerRegistry]),
   );
 };
