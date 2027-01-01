@@ -168,6 +168,7 @@ import { SettingsProjectGroupingRouteScreen } from "./features/settings/Settings
 import { SettingsProjectOverviewRouteScreen } from "./features/settings/SettingsProjectOverviewRouteScreen";
 import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
+import { TodosScreen } from "./features/todos/TodosScreen";
 import { WorkflowRunRouteScreen } from "./features/workflows/WorkflowRunRouteScreen";
 import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
@@ -236,6 +237,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsVoiceAdvanced: msg("Advanced"),
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
   SettingsScheduledTasks: msg("Scheduled tasks"),
+  SettingsTodo: msg("To-do"),
   SettingsTools: msg("Tools"),
   SettingsToolsServer: msg("MCP server"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
@@ -487,6 +489,11 @@ const SETTINGS_SCREENS = {
       ...settingsPage(),
       headerTitleStyle: { fontSize: 16, fontWeight: "800" },
     },
+  }),
+  SettingsTodo: createNativeStackScreen({
+    screen: TodosScreen,
+    linking: "settings/todo",
+    options: settingsPage(),
   }),
   SettingsScheduledTaskNew: createNativeStackScreen({
     screen: SettingsScheduledTaskNewRouteScreen,

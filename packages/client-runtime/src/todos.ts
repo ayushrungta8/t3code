@@ -1,4 +1,5 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { msg } from "gt-i18n";
 import type { TodoAvailability, TodoItem, TodoListResult } from "@t3tools/contracts/todo";
 
 export interface TodoEnvironmentList {
@@ -106,4 +107,68 @@ export function todoPageState(todos: MergedTodos): TodoPageState {
     return { kind: "missing", environments: todos.unavailable };
   }
   return { kind: "empty" };
+}
+
+export interface TodoPresentationLike {
+  readonly entry: {
+    readonly target: {
+      readonly environmentId: EnvironmentId;
+      readonly label: string;
+    };
+  };
+  readonly connection: { readonly phase: string };
+  readonly serverConfig: {
+    readonly environment: {
+      readonly capabilities: { readonly todos?: boolean };
+    };
+  } | null;
+}
+
+export interface ConnectedTodoEnvironment {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+}
+
+/** Connected environments whose server advertises Taskwarrior-backed to-dos. */
+export function connectedTodoEnvironments(
+  presentations: Iterable<TodoPresentationLike>,
+): ReadonlyArray<ConnectedTodoEnvironment> {
+  const environments: ConnectedTodoEnvironment[] = [];
+  for (const presentation of presentations) {
+    if (
+      presentation.connection.phase === "connected" &&
+      environmentSupportsTodos(presentation.serverConfig?.environment.capabilities)
+    ) {
+      environments.push({
+        environmentId: presentation.entry.target.environmentId,
+        label: presentation.entry.target.label,
+      });
+    }
+  }
+  return environments;
+}
+
+export function environmentSupportsTodos(
+  capabilities: { readonly todos?: boolean } | null | undefined,
+): boolean {
+  return capabilities?.todos === true;
+}
+
+/**
+ * What the page says when an environment's Taskwarrior is missing or too old. Mirrors the
+ * contract's text so server errors, MCP failures and these pages name the same fix.
+ */
+export function todoAvailabilityMessage(
+  availability: Exclude<TodoAvailability, { readonly status: "ready" }>,
+  resolve: import("gt-i18n").M,
+): string {
+  return availability.status === "missing"
+    ? resolve(
+        msg(
+          "Install Taskwarrior 3 on this computer so that `task` is on the T3 Code server's PATH.",
+        ),
+      )
+    : resolve(
+        msg`Taskwarrior ${{ version: availability.version }} is older than 3. Install Taskwarrior 3 on this computer so that \`task\` is on the T3 Code server's PATH.`,
+      );
 }

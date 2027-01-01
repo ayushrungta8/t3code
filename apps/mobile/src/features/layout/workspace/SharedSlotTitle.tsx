@@ -1,8 +1,12 @@
 import { msg, useGT, useMessages } from "gt-react-native";
+import { useNavigation } from "@react-navigation/native";
 import { Platform, Pressable } from "react-native";
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { connectedTodoEnvironments } from "@t3tools/client-runtime/todos";
+import { environmentPresentations } from "../../../state/presentation";
 import { mobilePreferencesAtom } from "../../../state/preferences";
+import { openSettings } from "../../settings/settings-navigation";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../components/ui/AppText";
@@ -20,9 +24,14 @@ const TITLES = {
 export function SharedSlotTitle(props: { readonly tab: SharedSlotTab }) {
   const gt = useGT();
   const messages = useMessages();
+  const navigation = useNavigation();
   const selectTab = useSelectWorkspaceTab();
   const { scale } = useAndroidControlSizing();
   const preferences = useAtomValue(mobilePreferencesAtom);
+  const hasTodos = useAtomValue(
+    environmentPresentations.presentationsAtom,
+    (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
+  );
   const hidden = AsyncResult.isSuccess(preferences)
     ? (preferences.value.hiddenNavigationTabs ?? [])
     : [];
@@ -40,16 +49,22 @@ export function SharedSlotTitle(props: { readonly tab: SharedSlotTab }) {
   if (hidden.includes(props.tab === "issues" ? "pullRequests" : "issues")) return title;
   return (
     <Menu
-      actions={Object.entries(TITLES)
-        .filter(([id]) => !hidden.includes(id))
-        .map(([id, title]) => ({
-          id,
-          title: messages(title),
-          state: id === props.tab ? ("on" as const) : ("off" as const),
-        }))}
+      actions={[
+        ...Object.entries(TITLES)
+          .filter(([id]) => !hidden.includes(id))
+          .map(([id, title]) => ({
+            id,
+            title: messages(title),
+            state: id === props.tab ? ("on" as const) : ("off" as const),
+          })),
+        ...(hasTodos
+          ? [{ id: "todos", title: messages(msg("To-do")), state: "off" as const }]
+          : []),
+      ]}
       onPressAction={({ nativeEvent }) => {
         const id = nativeEvent.event;
-        if (isSharedSlotTab(id) && id !== props.tab) selectTab(id);
+        if (id === "todos") openSettings(navigation, "SettingsTodo");
+        else if (isSharedSlotTab(id) && id !== props.tab) selectTab(id);
       }}
     >
       <Pressable

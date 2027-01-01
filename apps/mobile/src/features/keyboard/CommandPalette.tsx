@@ -55,6 +55,7 @@ import {
   useQuietThreadShell,
 } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
+import { connectedTodoEnvironments } from "@t3tools/client-runtime/todos";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useThreadSearch } from "../../state/queries";
@@ -110,6 +111,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   toggleBoringSidebar: "folder",
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
+  todos: "checkmark.circle",
   wrapped: "star",
   archive: "archivebox",
   files: "doc.text",
@@ -308,6 +310,10 @@ export function CommandPalette(props: {
   );
   // Without providers, so a provider status push leaves the palette alone.
   const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const hasTodos = useAtomValue(
+    environmentPresentations.presentationsAtom,
+    (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
+  );
   const startTriage = useStartTriage();
   const draftEnvironmentId = useActiveNewTaskEnvironmentId();
   const triageEnvironmentId = pickTriageEnvironment({
@@ -415,6 +421,17 @@ export function CommandPalette(props: {
         searchTerms: ["limits", "accounts", "quota"],
         run: () => openSettings(navigation, "SettingsUsage"),
       },
+      ...(hasTodos
+        ? [
+            {
+              key: "todos",
+              kind: "action" as const,
+              title: gt`To-do`,
+              searchTerms: ["todo", "to-do", "task", "tasks", "taskwarrior"],
+              run: () => openSettings(navigation, "SettingsTodo"),
+            },
+          ]
+        : []),
       {
         key: "archive",
         kind: "action",
@@ -606,6 +623,7 @@ export function CommandPalette(props: {
     savePreferences,
     environments.length,
     canTriage,
+    hasTodos,
     canShareWithGuest,
     canMoveThreads,
     canMoveWorkspace,

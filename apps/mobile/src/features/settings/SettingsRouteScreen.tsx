@@ -22,6 +22,9 @@ import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics
 import { deriveProjectGroupLabel } from "@t3tools/client-runtime/state/project-grouping";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAtomValue } from "@effect/atom-react";
+import { connectedTodoEnvironments } from "@t3tools/client-runtime/todos";
+import { environmentPresentations } from "../../state/presentation";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -239,6 +242,10 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
+  const hasTodos = useAtomValue(
+    environmentPresentations.presentationsAtom,
+    (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
+  );
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -283,6 +290,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
+        ...(hasTodos ? [page("SettingsTodo", "checkmark.circle", gt`To-do`)] : []),
         serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
       ],
     },

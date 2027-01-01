@@ -156,6 +156,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`recurring`,
     msg({ context: "settings search keyword" })`webhook`,
   ],
+  SettingsTodo: [
+    msg({ context: "settings search keyword" })`todo`,
+    msg({ context: "settings search keyword" })`to-do`,
+    msg({ context: "settings search keyword" })`task`,
+    msg({ context: "settings search keyword" })`tasks`,
+    "taskwarrior",
+  ],
   SettingsProjectOverview: [
     msg({ context: "settings search keyword" })`project`,
     msg({ context: "settings search keyword" })`overview`,
