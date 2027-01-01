@@ -439,6 +439,16 @@ export class VaultController {
     this.update({ pinFailure: null, attemptsLeft: null });
   };
 
+  readonly clearPinFailure = (): void => {
+    if (this.disposed) return;
+    this.update({ pinFailure: null, attemptsLeft: null });
+  };
+
+  readonly resetEntryEditor = (): void => {
+    if (this.disposed) return;
+    this.update({ entryVersion: this.snapshot.entryVersion + 1 });
+  };
+
   readonly createPin = async (pin: string): Promise<boolean> => {
     if (this.disposed) return false;
     this.update({ pinPending: true, pinFailure: null });
