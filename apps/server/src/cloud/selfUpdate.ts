@@ -26,6 +26,7 @@ import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
   crossesReleaseTrack,
+  isForkReleaseVersion,
 } from "@t3tools/shared/cliRelease";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -224,6 +225,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     const targetVersion = input.targetVersion.trim();
     if (!isExactServiceVersion(targetVersion)) {
       return yield* failWith(`'${targetVersion}' is not an exact t3 version.`);
+    }
+    // Clients that only know upstream releases would otherwise replace the fork's features.
+    if (isForkReleaseVersion(packageJson.version) && !isForkReleaseVersion(targetVersion)) {
+      return yield* failWith(
+        `This server runs a fork build, so it only updates to fork releases, not t3@${targetVersion}.`,
+      );
     }
     // The pinned runtime lock serializes preparation. A click can wait for staging, but only
     // one request may hand off to the launcher.

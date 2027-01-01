@@ -42,10 +42,13 @@ describe("versionSkew", () => {
     });
   });
 
-  it("offers the upstream CLI version for a fork desktop build", () => {
+  it("offers a fork desktop build's own release to servers on an older one", () => {
     branding.APP_VERSION = "0.1.15-fork.1";
-    expect(resolveVersionMismatch("0.1.13")?.clientVersion).toBe("0.1.15");
+    expect(resolveVersionMismatch("0.1.13")?.clientVersion).toBe("0.1.15-fork.1");
     expect(resolveVersionMismatch("0.1.15")).toBeNull();
+    branding.APP_VERSION = "0.1.15-fork.2";
+    expect(resolveVersionMismatch("0.1.15-fork.1")?.clientVersion).toBe("0.1.15-fork.2");
+    expect(resolveVersionMismatch("0.1.15-fork.2")).toBeNull();
   });
 
   it("does not warn when the server is ahead of the client", () => {

@@ -9,7 +9,11 @@ import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import {
+  cliReleaseChannelOf,
+  desktopUpdateChannelOf,
+  isForkReleaseVersion,
+} from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
 import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
@@ -18,7 +22,6 @@ import type { MessageResolver } from "~/i18n/messages";
 import {
   resolveServerSelfUpdateCapability,
   resolveVersionMismatch,
-  upstreamServerVersion,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
 import {
@@ -90,12 +93,13 @@ export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
-  const serverTarget = upstreamServerVersion(appTarget);
+  // The registry lists upstream releases, which would replace a fork server's features.
   return registryVersion !== null &&
-    cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(serverTarget) &&
-    compareSemverVersions(registryVersion, serverTarget) > 0
+    !isForkReleaseVersion(appTarget) &&
+    cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
+    compareSemverVersions(registryVersion, appTarget) > 0
     ? registryVersion
-    : serverTarget;
+    : appTarget;
 }
 
 /** Skip current and app-hosted servers; the latter update with the app and would relaunch mid-run.

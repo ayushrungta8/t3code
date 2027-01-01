@@ -42,11 +42,6 @@ function normalizeVersion(version: string | null | undefined): string | null {
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
 
-// Fork releases contain a Mac app only; standalone servers use the upstream CLI version.
-export function upstreamServerVersion(version: string): string {
-  return version.replace(/^(\d+\.\d+\.\d+)-fork\.\d+$/, "$1");
-}
-
 function versionCore(version: string): string {
   return version.replace(/[-+].*$/, "");
 }
@@ -64,14 +59,15 @@ export function resolveVersionMismatch(
 
   const clientCore = versionCore(normalizedClientVersion);
   const serverCore = versionCore(normalizedServerVersion);
-  const compareNightlyBuilds =
-    parseSemver(normalizedClientVersion)?.prerelease[0] === "nightly" &&
-    parseSemver(normalizedServerVersion)?.prerelease[0] === "nightly";
+  const clientTrack = parseSemver(normalizedClientVersion)?.prerelease[0];
+  const compareBuilds =
+    (clientTrack === "nightly" || clientTrack === "fork") &&
+    parseSemver(normalizedServerVersion)?.prerelease[0] === clientTrack;
   const serverIsBehind =
     parseSemver(clientCore) && parseSemver(serverCore)
       ? compareSemverVersions(
-          compareNightlyBuilds ? normalizedServerVersion : serverCore,
-          compareNightlyBuilds ? normalizedClientVersion : clientCore,
+          compareBuilds ? normalizedServerVersion : serverCore,
+          compareBuilds ? normalizedClientVersion : clientCore,
         ) < 0
       : normalizedServerVersion !== normalizedClientVersion;
   if (!serverIsBehind) {
@@ -79,7 +75,7 @@ export function resolveVersionMismatch(
   }
 
   return {
-    clientVersion: upstreamServerVersion(normalizedClientVersion),
+    clientVersion: normalizedClientVersion,
     serverVersion: normalizedServerVersion,
     hint: resolve(
       msg("Version mismatch. Try syncing the client and server to the same T3 Code version."),
