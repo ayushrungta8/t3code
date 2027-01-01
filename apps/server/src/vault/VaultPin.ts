@@ -70,7 +70,7 @@ export class VaultPin extends Context.Service<
       readonly sessionId: AuthSessionId;
     }) => Effect.Effect<VaultSession, VaultError>;
     readonly lock: (token: VaultToken) => Effect.Effect<void, VaultError>;
-    readonly reset: () => Effect.Effect<void, VaultError>;
+    readonly reset: (newPin: string) => Effect.Effect<void, VaultError>;
   }
 >()("t3/vault/VaultPin") {}
 
@@ -315,13 +315,14 @@ const make = Effect.gen(function* () {
     return yield* Effect.void;
   });
 
-  const reset: VaultPin["Service"]["reset"] = Effect.fn("VaultPin.reset")(function* () {
+  const reset: VaultPin["Service"]["reset"] = Effect.fn("VaultPin.reset")(function* (newPin) {
     yield* pinLock.withPermits(1)(
-      secrets.remove(PIN_SECRET_NAME).pipe(
-        Effect.mapError(() => fail("pin_unreadable")),
-        Effect.tap(() => Effect.sync(() => sessions.clear())),
-        Effect.asVoid,
-      ),
+      Effect.gen(function* () {
+        const hash = yield* hashPin(newPin);
+        const generation = yield* newGeneration();
+        yield* writeRecord({ hash, generation, failures: 0, lockedUntil: null });
+        sessions.clear();
+      }).pipe(Effect.asVoid),
     );
   });
 

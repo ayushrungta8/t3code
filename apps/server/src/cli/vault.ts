@@ -116,17 +116,17 @@ const readPin = Effect.gen(function* () {
 
 const resetPinCommand = Command.make("reset-pin", projectLocationFlags).pipe(
   Command.withDescription(
-    "Clear the vault PIN on this machine so a new one can be set in T3 Code. Prompts twice, or reads the PIN from stdin when it is not a terminal.",
+    "Set a new vault PIN on this machine. Prompts twice, or reads the PIN from stdin when it is not a terminal.",
   ),
   Command.withHandler(
     Effect.fn("cli.vault.resetPin")(function* (flags) {
-      yield* readPin;
+      const newPin = yield* readPin;
       const config = yield* resolveCliAuthConfig(flags, yield* GlobalFlag.LogLevel, {
         quietLogs: true,
         prepareDirectories: false,
       });
       yield* VaultPin.VaultPin.pipe(
-        Effect.flatMap((pin) => pin.reset()),
+        Effect.flatMap((pin) => pin.reset(newPin)),
         Effect.catchTags({
           VaultError: (error) =>
             Effect.fail(
@@ -140,7 +140,7 @@ const resetPinCommand = Command.make("reset-pin", projectLocationFlags).pipe(
           ),
         ),
       );
-      yield* Console.log("Vault PIN cleared. Open T3 Code to create a new PIN.");
+      yield* Console.log("Vault PIN set. Open T3 Code and unlock with the new PIN.");
     }),
   ),
 );

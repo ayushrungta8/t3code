@@ -73,7 +73,7 @@ const withTempDir = <A, E>(use: (baseDir: string) => Effect.Effect<A, E>): Effec
 
 const session = AuthSessionId.make("session-cli");
 
-it.effect("CLI reset-pin clears the PIN and invalidates a live token", () =>
+it.effect("CLI reset-pin sets the new PIN and invalidates a live token", () =>
   withTempDir((baseDir) =>
     Effect.gen(function* () {
       const pin = yield* VaultPin.VaultPin;
@@ -87,12 +87,19 @@ it.effect("CLI reset-pin clears the PIN and invalidates a live token", () =>
       assert.isDefined(invalid);
       yield* pin.verifySession(created.token, session);
 
-      yield* withPipedStdin("123456\n", runCli(["vault", "reset-pin", "--base-dir", baseDir]));
+      yield* withPipedStdin("654321\n", runCli(["vault", "reset-pin", "--base-dir", baseDir]));
       const expired = yield* pin.verifySession(created.token, session).pipe(Effect.flip);
       assert.strictEqual(expired.reason, "session_expired");
 
-      const next = yield* pin.create("654321", session);
-      yield* pin.verifySession(next.token, session);
+      const oldPin = yield* pin.unlock("123456", session).pipe(Effect.flip);
+      assert.strictEqual(oldPin.reason, "wrong_pin");
+      const newPin = yield* pin.unlock("654321", session);
+      yield* pin.verifySession(newPin.token, session);
+
+      const secretPath = NodePath.join(baseDir, "userdata", "secrets", "vault-pin.bin");
+      NodeFS.writeFileSync(secretPath, "{corrupt");
+      yield* withPipedStdin("654321\n", runCli(["vault", "reset-pin", "--base-dir", baseDir]));
+      yield* pin.unlock("654321", session);
     }).pipe(Effect.provide(makePinLayer(baseDir))),
   ),
 );
