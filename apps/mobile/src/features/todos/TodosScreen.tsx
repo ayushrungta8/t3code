@@ -187,13 +187,21 @@ function TodoRowView(props: {
   if (props.environmentLabel !== null) {
     meta.push({
       key: "environment",
-      node: <Text className="text-xs text-foreground-muted">{props.environmentLabel}</Text>,
+      node: (
+        <Text className="max-w-[35%] shrink-0 text-xs text-foreground-muted" numberOfLines={1}>
+          {props.environmentLabel}
+        </Text>
+      ),
     });
   }
   if (props.projectName !== null) {
     meta.push({
       key: "project",
-      node: <Text className="text-xs text-foreground-muted">{props.projectName}</Text>,
+      node: (
+        <Text className="max-w-[35%] shrink-0 text-xs text-foreground-muted" numberOfLines={1}>
+          {props.projectName}
+        </Text>
+      ),
     });
   } else if (item.projectId === undefined) {
     meta.push({
@@ -224,7 +232,7 @@ function TodoRowView(props: {
                 }),
               )
             }
-            className="active:opacity-60"
+            className="min-w-0 shrink active:opacity-60"
           >
             <Text className="text-xs text-primary" numberOfLines={1}>
               {thread.title || gt`Original thread`}
@@ -336,7 +344,7 @@ function TodoRowView(props: {
             </Text>
           </Pressable>
         )}
-        <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <View className="flex-row items-center gap-x-1.5">
           {meta.flatMap((part, index) =>
             index === 0
               ? [<Fragment key={part.key}>{part.node}</Fragment>]
@@ -620,7 +628,7 @@ export function TodosScreen() {
   })();
 
   const header = (
-    <View className="gap-3 px-4 pt-4 pb-1">
+    <View className="gap-3 px-4 pt-4 pb-3">
       {showAddForm ? (
         <View className="gap-2">
           <View className="flex-row items-center gap-2">
