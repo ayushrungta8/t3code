@@ -24,12 +24,24 @@ function appScheme(): string {
   return (Array.isArray(scheme) ? scheme[0] : scheme) ?? "t3code";
 }
 
+/** A private build's own push sender. It owns the native recipient, so the relay must not. */
+export function privatePushSender(): { readonly url: string; readonly secret: string } | null {
+  const sender = Constants.expoConfig?.extra?.privatePush;
+  return Platform.OS === "android" && sender?.url && sender.secret ? sender : null;
+}
+
 export function configureAndroidAgentNotifications(
   deviceId: string,
   userId: string,
   ongoingEnabled: boolean,
 ): void {
+  if (privatePushSender()) return;
   native?.configure?.(deviceId, userId, appScheme(), ongoingEnabled);
+}
+
+export function configurePrivateAndroidNotifications(deviceId: string): void {
+  // The sender in scripts/private-push addresses its pushes to this same id.
+  native?.configure?.(deviceId, "private-push", appScheme(), true);
 }
 
 export function showAndroidShowcaseAgentActivity(data: Record<string, string>): boolean {
@@ -39,6 +51,7 @@ export function showAndroidShowcaseAgentActivity(data: Record<string, string>): 
 }
 
 export function clearAndroidAgentNotifications(): void {
+  if (privatePushSender()) return;
   native?.clear?.();
 }
 

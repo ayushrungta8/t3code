@@ -494,6 +494,10 @@ const config: ExpoConfig = {
   ],
   extra: {
     appVariant: APP_VARIANT,
+    privatePush: {
+      url: repoEnv.T3CODE_PRIVATE_PUSH_URL ?? null,
+      secret: repoEnv.T3CODE_PRIVATE_PUSH_SECRET ?? null,
+    },
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
