@@ -95,7 +95,7 @@ export function TodoAddForm({
           aria-label={gt`New to-do`}
           placeholder={gt`Add a to-do`}
           aria-invalid={error !== null}
-          className="min-w-48 flex-1"
+          className="min-w-48 flex-1 max-sm:basis-full"
           onChange={(event) => {
             setDraft(event.target.value);
             if (error !== null) setError(null);
