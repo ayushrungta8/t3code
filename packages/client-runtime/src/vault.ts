@@ -1,4 +1,4 @@
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { VaultEntrySummary, VaultFailureReason } from "@t3tools/contracts/vault";
 
 export type VaultSearchableEntry = Pick<VaultEntrySummary, "id" | "name" | "username" | "url">;
@@ -364,4 +364,49 @@ export function parseVaultFailure(error: unknown): ParsedVaultFailure {
     }
   }
   return { kind: "unknown" };
+}
+
+export interface VaultPresentationLike {
+  readonly entry: {
+    readonly target: {
+      readonly environmentId: EnvironmentId;
+      readonly label: string;
+    };
+  };
+  readonly connection: { readonly phase: string };
+  readonly serverConfig: {
+    readonly environment: {
+      readonly capabilities: { readonly vault?: boolean };
+    };
+  } | null;
+}
+
+export interface ConnectedVaultEnvironment {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+}
+
+export function environmentSupportsVault(
+  capabilities: { readonly vault?: boolean } | null | undefined,
+): boolean {
+  return capabilities?.vault === true;
+}
+
+/** Connected environments whose server advertises the vault screen. */
+export function connectedVaultEnvironments(
+  presentations: Iterable<VaultPresentationLike>,
+): ReadonlyArray<ConnectedVaultEnvironment> {
+  const environments: ConnectedVaultEnvironment[] = [];
+  for (const presentation of presentations) {
+    if (
+      presentation.connection.phase === "connected" &&
+      environmentSupportsVault(presentation.serverConfig?.environment.capabilities)
+    ) {
+      environments.push({
+        environmentId: presentation.entry.target.environmentId,
+        label: presentation.entry.target.label,
+      });
+    }
+  }
+  return environments;
 }
