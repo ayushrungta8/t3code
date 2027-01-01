@@ -540,8 +540,13 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
       projectId: project.id,
     }));
   const [selectedAddKey, setSelectedAddKey] = useState<string | null>(null);
+  // Until a project is picked, new items go to the filtered one so they stay in the list.
   const selectedAddProject =
-    addProjectOptions.find((option) => option.key === selectedAddKey) ?? null;
+    addProjectOptions.find((option) =>
+      selectedAddKey === null
+        ? option.projectId === activeProjectId
+        : option.key === selectedAddKey,
+    ) ?? null;
   const defaultEnvironmentId =
     todoEnvironments.find((environment) => !unavailableIds.has(environment.environmentId))
       ?.environmentId ?? null;
@@ -729,8 +734,7 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
               accessibilityTitle={m(msg`To-do project: ${{ project: addPickerLabel }}`)}
               items={addProjectItems}
               onSelect={(id) => {
-                if (id === NO_PROJECT) setSelectedAddKey(null);
-                else setSelectedAddKey(id);
+                setSelectedAddKey(id);
               }}
             />
             {canAdd ? null : (
@@ -755,6 +759,7 @@ export function TodosScreen(props?: { readonly standalone?: boolean }) {
             accessibilityTitle={m(msg`Filter to-dos by project: ${{ project: filterLabel }}`)}
             items={filterItems}
             onSelect={(id) => {
+              setSelectedAddKey(null);
               if (id === NO_PROJECT) setSelectedProjectId(null);
               else setSelectedProjectId(id as ProjectId);
             }}

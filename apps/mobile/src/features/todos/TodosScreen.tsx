@@ -493,8 +493,13 @@ export function TodosScreen() {
       projectId: project.id,
     }));
   const [selectedAddKey, setSelectedAddKey] = useState<string | null>(null);
+  // Until a project is picked, new items go to the filtered one so they stay in the list.
   const selectedAddProject =
-    addProjectOptions.find((option) => option.key === selectedAddKey) ?? null;
+    addProjectOptions.find((option) =>
+      selectedAddKey === null
+        ? option.projectId === activeProjectId
+        : option.key === selectedAddKey,
+    ) ?? null;
   const defaultEnvironmentId =
     todoEnvironments.find((environment) => !unavailableIds.has(environment.environmentId))
       ?.environmentId ?? null;
@@ -534,7 +539,8 @@ export function TodosScreen() {
     addingRef.current = false;
     setAdding(false);
     if (result._tag === "Success") {
-      setAddText("");
+      // Typing stays possible while the add is saving.
+      setAddText((current) => (current.trim() === text ? "" : current));
       setAddError(null);
       addInputRef.current?.focus();
       return;
@@ -625,10 +631,11 @@ export function TodosScreen() {
                 setAddText(value);
                 if (addError !== null) setAddError(null);
               }}
-              editable={canAdd && !adding}
+              editable={canAdd}
               placeholder={gt`Add a to-do`}
               accessibilityLabel={gt`Add a to-do`}
               returnKeyType="done"
+              submitBehavior="submit"
               onSubmitEditing={() => void submitAdd()}
               className="min-h-11 flex-1"
             />
@@ -647,8 +654,7 @@ export function TodosScreen() {
               selectionIcon="folder"
               actions={addProjectActions}
               onSelect={(id) => {
-                if (id === NO_PROJECT) setSelectedAddKey(null);
-                else setSelectedAddKey(id);
+                setSelectedAddKey(id);
               }}
             />
             {canAdd ? null : (
@@ -669,6 +675,7 @@ export function TodosScreen() {
             icon
             actions={filterActions}
             onSelect={(id) => {
+              setSelectedAddKey(null);
               if (id === NO_PROJECT) setSelectedProjectId(null);
               else setSelectedProjectId(id as ProjectId);
             }}
