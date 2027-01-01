@@ -58,6 +58,7 @@
     "./environment-matrix": "./src/environmentMatrix.ts",
     "./workflows": "./src/workflows.ts",
     "./vault": "./src/vault.ts",
+    "./vault-controller": "./src/vaultController.ts",
     "./locales": "./src/locales.ts",
     "./model-search": "./src/modelSearch.ts",
     "./speech-model-search": "./src/speechModelSearch.ts",
