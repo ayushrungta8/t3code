@@ -69,6 +69,7 @@ export function VaultEntryEditor(props: {
   readonly saving: boolean;
   readonly deleting: boolean;
   readonly onDirtyChange: (dirty: boolean) => void;
+  readonly onActivity: () => void;
   readonly onSave: (draft: VaultEntryDraft) => Promise<VaultSaveResult>;
   readonly onDelete: () => Promise<string | null>;
   readonly onCancel: () => void;
@@ -260,6 +261,7 @@ export function VaultEntryEditor(props: {
           placeholder={gt`e.g. Stripe production API key`}
           value={name}
           onChangeText={(value) => {
+            props.onActivity();
             setName(value);
             if (serverError !== null) setServerError(null);
           }}
@@ -332,6 +334,7 @@ export function VaultEntryEditor(props: {
               placeholder={gt`Paste a private key or multi-line secret`}
               value={secret}
               onChangeText={(value) => {
+                props.onActivity();
                 setSecret(value);
                 if (serverError !== null) setServerError(null);
               }}
@@ -377,6 +380,7 @@ export function VaultEntryEditor(props: {
                 placeholder={gt`Secret value`}
                 value={secret}
                 onChangeText={(value) => {
+                  props.onActivity();
                   setSecret(value);
                   if (serverError !== null) setServerError(null);
                 }}
@@ -409,6 +413,7 @@ export function VaultEntryEditor(props: {
               placeholder={gt`Optional`}
               value={username}
               onChangeText={(value) => {
+                props.onActivity();
                 setUsername(value);
                 if (serverError !== null) setServerError(null);
               }}
@@ -444,6 +449,7 @@ export function VaultEntryEditor(props: {
               placeholder={gt`https://example.com`}
               value={url}
               onChangeText={(value) => {
+                props.onActivity();
                 setUrl(value);
                 if (serverError !== null) setServerError(null);
               }}
@@ -480,6 +486,7 @@ export function VaultEntryEditor(props: {
           placeholder={gt`Optional context or recovery notes`}
           value={notes}
           onChangeText={(value) => {
+            props.onActivity();
             setNotes(value);
             if (serverError !== null) setServerError(null);
           }}

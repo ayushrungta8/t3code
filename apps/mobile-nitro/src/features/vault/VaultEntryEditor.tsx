@@ -66,6 +66,7 @@ export function VaultEntryEditor(props: {
   readonly saving: boolean;
   readonly deleting: boolean;
   readonly onDirtyChange: (dirty: boolean) => void;
+  readonly onActivity: () => void;
   readonly onSave: (draft: VaultEntryDraft) => Promise<VaultSaveResult>;
   readonly onDelete: () => Promise<string | null>;
   readonly onCancel: () => void;
@@ -271,6 +272,7 @@ export function VaultEntryEditor(props: {
           disabled={disabled}
           verbatim
           onChange={(text) => {
+            props.onActivity();
             setName(text);
             if (serverError !== null) setServerError(null);
           }}
@@ -363,6 +365,7 @@ export function VaultEntryEditor(props: {
                   onBeforeTextChange={(edit) => (disabled ? edit.text : edit.proposedText)}
                   layout={{ height: 120 }}
                   onTextChanged={(change) => {
+                    props.onActivity();
                     setSecret(change.text);
                     if (serverError !== null) setServerError(null);
                   }}
@@ -474,6 +477,7 @@ export function VaultEntryEditor(props: {
                   }
                   editable={!disabled}
                   onChangeText={(text) => {
+                    props.onActivity();
                     setSecret(text.length === 0 ? baseline.secret : text);
                     if (serverError !== null) setServerError(null);
                   }}
@@ -498,6 +502,7 @@ export function VaultEntryEditor(props: {
           disabled={disabled}
           verbatim
           onChange={(text) => {
+            props.onActivity();
             setUsername(text);
             if (serverError !== null) setServerError(null);
           }}
@@ -517,6 +522,7 @@ export function VaultEntryEditor(props: {
           disabled={disabled}
           verbatim
           onChange={(text) => {
+            props.onActivity();
             setUrl(text);
             if (serverError !== null) setServerError(null);
           }}
@@ -536,6 +542,7 @@ export function VaultEntryEditor(props: {
           multiline
           disabled={disabled}
           onChange={(text) => {
+            props.onActivity();
             setNotes(text);
             if (serverError !== null) setServerError(null);
           }}

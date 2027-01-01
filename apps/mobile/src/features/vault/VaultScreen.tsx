@@ -229,6 +229,16 @@ function VaultEnvironmentView(props: {
     return () => clearInterval(interval);
   }, [controller, lockout.locked, session]);
 
+  const changeSearch = (value: string) => {
+    controller.recordActivity();
+    setSearch(value);
+  };
+
+  const openChangePin = () => {
+    controller.recordActivity();
+    setChangePinOpen(true);
+  };
+
   const applySelection = (next: VaultSelection) => {
     setEditorDirty(false);
     controller.select(next);
@@ -377,7 +387,7 @@ function VaultEnvironmentView(props: {
                 id: "change-pin",
                 title: gt`Change PIN`,
                 icon: "checkmark.shield",
-                onPress: () => setChangePinOpen(true),
+                onPress: openChangePin,
               },
             ],
           },
@@ -496,7 +506,7 @@ function VaultEnvironmentView(props: {
             error={listError}
             search={search}
             projectNames={projectNames}
-            onSearchChange={setSearch}
+            onSearchChange={changeSearch}
             onSelect={(id) => requestSelection({ kind: "edit", id })}
             onAdd={() => requestSelection({ kind: "create" })}
             onRetry={() => void controller.loadEntries()}
@@ -521,6 +531,7 @@ function VaultEnvironmentView(props: {
           saving={saving}
           deleting={deleting}
           onDirtyChange={setEditorDirty}
+          onActivity={controller.recordActivity}
           onSave={handleSave}
           onDelete={handleDelete}
           onCancel={() => {
@@ -546,6 +557,7 @@ function VaultEnvironmentView(props: {
   return (
     <SettingsScreen title={gt`Vault`} menus={headerMenus} guardBack={entryOpen}>
       <ScrollView
+        onTouchStart={controller.recordActivity}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

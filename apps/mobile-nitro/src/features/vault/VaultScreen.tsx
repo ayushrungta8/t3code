@@ -320,7 +320,13 @@ function VaultEnvironmentView(props: {
     });
   }, [controller, editorDirty, entryOpen, navigation, m]);
 
+  const openChangePin = () => {
+    controller.recordActivity();
+    setChangePinOpen(true);
+  };
+
   const applySelection = (next: VaultSelection) => {
+    controller.recordActivity();
     setEditorDirty(false);
     controller.select(next);
   };
@@ -562,7 +568,10 @@ function VaultEnvironmentView(props: {
                 placeholder={m(msg("Search secrets"))}
                 verbatim
                 layout={{ height: 44 }}
-                onTextChanged={(change) => setSearch(change.text)}
+                onTextChanged={(change) => {
+                  controller.recordActivity();
+                  setSearch(change.text);
+                }}
               />
             </View>
             <Button
@@ -650,6 +659,7 @@ function VaultEnvironmentView(props: {
           saving={saving}
           deleting={deleting}
           onDirtyChange={setEditorDirty}
+          onActivity={controller.recordActivity}
           onSave={handleSave}
           onDelete={handleDelete}
           onCancel={() => {
@@ -692,7 +702,7 @@ function VaultEnvironmentView(props: {
                     id: "change-pin",
                     title: m(msg("Change PIN")),
                     icon: "checkmark.shield",
-                    onPress: () => setChangePinOpen(true),
+                    onPress: openChangePin,
                   },
                 ],
               }
