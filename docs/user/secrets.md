@@ -4,6 +4,8 @@ Keep credentials in 1Password instead of storing raw values in T3 Code, and let 
 
 > Note: **Settings → Secrets** is in preview and may not appear in every build. In-thread secret request cards from agents work everywhere.
 
+To store secrets on your own server and let agents reuse them, see [Vault](./vault.md).
+
 ## Connect 1Password
 
 Install and sign in to the [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) on the **T3 Code server machine**. On headless or remote servers, use a [1Password service account](./secrets-1password-service-account.md) or [1Password Connect](./secrets-1password-connect.md) so `op` doesn't wait for desktop approval.
