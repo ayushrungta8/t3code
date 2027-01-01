@@ -465,9 +465,7 @@ export function VaultEntryEditor(props: {
               <View layout={{ flex: 1 }}>
                 <SecureTextField
                   key={`secret-${secretRevision}`}
-                  placeholder={
-                    hasExistingSecret ? m(msg("Enter a new secret value")) : m(msg("Secret value"))
-                  }
+                  placeholder={m(msg("Secret value"))}
                   editable={!disabled}
                   onChangeText={(text) => {
                     setSecret(text);

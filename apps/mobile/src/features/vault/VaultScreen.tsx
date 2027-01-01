@@ -14,7 +14,7 @@ import {
   type VaultChangePinResult,
   type VaultSelection,
 } from "@t3tools/client-runtime/vault-controller";
-import { vaultFailureMessage } from "@t3tools/client-runtime/vault-copy";
+import { VAULT_FAILURE_COPY, vaultFailureMessage } from "@t3tools/client-runtime/vault-copy";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useNavigation, usePreventRemove } from "@react-navigation/native";
@@ -433,7 +433,7 @@ function VaultEnvironmentView(props: {
           ? {
               icon: "key" as const,
               title: gt`KeePassXC is not installed`,
-              detail: gt`Install KeePassXC on this computer so that keepassxc-cli is on the server's PATH.`,
+              detail: m(VAULT_FAILURE_COPY.missing_cli),
             }
           : status.availability === "key_missing"
             ? {

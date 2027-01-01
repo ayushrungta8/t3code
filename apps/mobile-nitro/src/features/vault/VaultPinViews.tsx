@@ -32,7 +32,7 @@ export function VaultHonestLimit() {
     >
       {m(
         msg(
-          "The PIN protects this screen. It doesn't stop anyone from reading the vault who can run commands as the server's user, including agents with full access: they can read the vault and its key directly.",
+          "The PIN protects this screen. It doesn't stop anyone who can run commands as the server's user, including agents with full access: they can read the vault and its key directly.",
         ),
       )}
     </Text>

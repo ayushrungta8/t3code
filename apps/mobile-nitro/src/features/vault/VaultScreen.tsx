@@ -12,7 +12,7 @@ import {
   vaultLockoutCountdown,
   type VaultEntryDraft,
 } from "@t3tools/client-runtime/vault";
-import { vaultFailureMessage } from "@t3tools/client-runtime/vault-copy";
+import { VAULT_FAILURE_COPY, vaultFailureMessage } from "@t3tools/client-runtime/vault-copy";
 import {
   VaultController,
   type VaultApiOutcome,
@@ -476,11 +476,7 @@ function VaultEnvironmentView(props: {
           ? {
               icon: "key",
               title: m(msg("KeePassXC is not installed")),
-              detail: m(
-                msg(
-                  "Install KeePassXC on this computer so that keepassxc-cli is on the server's PATH.",
-                ),
-              ),
+              detail: m(VAULT_FAILURE_COPY.missing_cli),
             }
           : status.availability === "key_missing"
             ? {
