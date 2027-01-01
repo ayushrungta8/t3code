@@ -76,6 +76,7 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
+  ListTodoIcon,
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
@@ -153,6 +154,7 @@ import {
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
+  useTodosSupported,
 } from "../state/environments";
 import {
   readVisibleThreadShells,
@@ -615,6 +617,7 @@ function OpenCommandPaletteDialog(props: {
       )
     : undefined;
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  const todosSupported = useTodosSupported();
   const serverConfigs = useServerConfigs();
   const activeThreadServerConfig = serverConfigs.get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
@@ -2125,6 +2128,19 @@ function OpenCommandPaletteDialog(props: {
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/workflows" });
+      },
+    });
+  }
+
+  if (todosSupported) {
+    actionItems.push({
+      kind: "action",
+      value: "action:todos",
+      searchTerms: ["to-do", "to-dos", "todo", "todos", "tasks", "task list", "checklist"],
+      title: gt`Open to-do`,
+      icon: <ListTodoIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/todos" });
       },
     });
   }

@@ -204,6 +204,18 @@ export function useIssuesSupported() {
   return useAtomValue(environmentSummaries.issuesSupportedAtom);
 }
 
+const todosSupportedAtom = Atom.make((get) => {
+  for (const environmentId of get(environmentSummaries.connectedEnvironmentIdsAtom)) {
+    const config = get(environmentPresentations.presentationAtom(environmentId))?.serverConfig;
+    if (config?.environment.capabilities.todos === true) return true;
+  }
+  return false;
+}).pipe(Atom.withLabel("web-todos-supported"));
+
+export function useTodosSupported() {
+  return useAtomValue(todosSupportedAtom);
+}
+
 export function useEnvironmentMachines() {
   return useAtomValue(environmentSummaries.machineByIdAtom);
 }
