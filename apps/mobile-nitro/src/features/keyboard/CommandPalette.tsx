@@ -66,6 +66,7 @@ import {
   openNewChatWithDraft,
   openTabDetail,
 } from "../../navigation/rootNavigation.ts";
+import { connectedTodoEnvironments } from "@t3tools/client-runtime/todos";
 import { environmentPresentations } from "../../state/environments.ts";
 import { beginNewChat, newChatDraftAtom, selectNewChatProject } from "../../state/newChat.ts";
 import { readNewThreadProject } from "../../state/newThreadProject.ts";
@@ -125,6 +126,7 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
   environments: "desktopcomputer",
   scheduledTasks: "clock",
   usage: "chart.bar.xaxis",
+  todos: "checkmark.circle",
   wrapped: "star",
   archive: "archivebox",
   triage: "stethoscope",
@@ -308,6 +310,7 @@ function OpenCommandPaletteContent() {
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
   // The items and results derive from this; a new array would filter them again on every key press.
   const presentations = useMemo(() => [...presentationById.values()], [presentationById]);
+  const hasTodos = connectedTodoEnvironments(presentations).length > 0;
   const projects = useAtomValue(environmentProjects.projectsAtom);
   const threads = useAtomValue(paletteThreadShellsAtom);
   const draft = useAtomValue(newChatDraftAtom);
@@ -460,6 +463,17 @@ function OpenCommandPaletteContent() {
         searchTerms: ["schedule", "automations", "recurring"],
         run: () => openAppLink({ kind: "settings", screen: { name: "ScheduledTasks" } }),
       },
+      ...(hasTodos
+        ? [
+            {
+              key: "todos",
+              kind: "action" as const,
+              title: m(msg("To-do")),
+              searchTerms: ["todo", "to-do", "task", "tasks", "taskwarrior"],
+              run: () => openAppLink({ kind: "todos" }),
+            },
+          ]
+        : []),
       {
         key: "tools",
         kind: "action",
@@ -673,6 +687,7 @@ function OpenCommandPaletteContent() {
     canMoveWorkspace,
     shareWithGuestAllowed,
     canTriage,
+    hasTodos,
     labelByEnvironmentId,
     m,
     presentations.length,

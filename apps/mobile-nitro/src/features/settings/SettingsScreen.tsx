@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import { connectedTodoEnvironments } from "@t3tools/client-runtime/todos";
 import { msg, type Msg } from "gt-i18n";
 import { useMemo, useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";
@@ -24,7 +25,7 @@ import {
 } from "../../navigation/splitView.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
-import { environmentCatalog } from "../../state/environments.ts";
+import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { GroupedRow, GroupedSection, SidebarList } from "../../ui/Grouped.tsx";
@@ -137,6 +138,8 @@ function selectedSettingsRowId(detail: SelectedSplitDetail | null): string | nul
     case "ScheduledTasks":
     case "ScheduledTask":
       return "scheduled-tasks";
+    case "Todos":
+      return "todos";
     case "Tools":
     case "ToolsServer":
     case "McpServer":
@@ -191,6 +194,7 @@ function settingsSections(input: {
   readonly accountLoaded: boolean;
   readonly noServerTargets: boolean;
   readonly hasAgentFeedback: boolean;
+  readonly hasTodos: boolean;
   readonly m: MessageResolver;
 }): ReadonlyArray<SettingsListSection> {
   const m = input.m;
@@ -486,6 +490,23 @@ function settingsSections(input: {
           ],
           open: openPage("ScheduledTasks"),
         },
+        ...(input.hasTodos
+          ? [
+              {
+                id: "todos",
+                icon: "checkmark.circle",
+                title: m(msg("To-do")),
+                terms: [
+                  msg({ context: "settings search keyword" })`todo`,
+                  msg({ context: "settings search keyword" })`to-do`,
+                  msg({ context: "settings search keyword" })`task`,
+                  msg({ context: "settings search keyword" })`tasks`,
+                  "taskwarrior",
+                ],
+                open: openPage("Todos"),
+              },
+            ]
+          : []),
         {
           id: "tools",
           icon: "wrench.and.screwdriver",
@@ -647,6 +668,10 @@ export function SettingsScreen() {
   const accountLoaded = useAtomValue(cloudAccountLoadedAtom);
   const preferences = useAtomValue(preferencesAtom);
   const environmentMenu = useSettingsEnvironmentMenu();
+  const hasTodos = useAtomValue(
+    environmentPresentations.presentationsAtom,
+    (presentations) => connectedTodoEnvironments(presentations.values()).length > 0,
+  );
   const m = useMessages();
   const [query, setQuery] = useState("");
   const overflowTabs = overflowNavigationTabs(
@@ -669,6 +694,7 @@ export function SettingsScreen() {
         accountLoaded,
         noServerTargets,
         hasAgentFeedback,
+        hasTodos,
         m,
       }),
     [
@@ -678,6 +704,7 @@ export function SettingsScreen() {
       accountLoaded,
       noServerTargets,
       hasAgentFeedback,
+      hasTodos,
       m,
     ],
   );

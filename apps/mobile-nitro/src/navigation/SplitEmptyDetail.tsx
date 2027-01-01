@@ -74,6 +74,16 @@ function ForgeEmptyDetail() {
   if (list === "issues") {
     return <SimpleEmptyDetail kind="issues" />;
   }
+  if (list === "todos") {
+    return (
+      <EmptyDetailFrame
+        headerTitle={m(msg("To-do"))}
+        icon="checkmark.circle"
+        title={m(msg("To-do"))}
+        detail={m(msg("Add, edit, or complete to-dos from the sidebar."))}
+      />
+    );
+  }
   return (
     <EmptyDetailFrame
       headerTitle={m(msg("Pull requests"))}
