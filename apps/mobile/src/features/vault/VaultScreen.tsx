@@ -199,23 +199,7 @@ function VaultEnvironmentView(props: {
   );
   const lockout = vaultLockoutCountdown(lockedUntil, nowMs);
   const idle = vaultIdleState(idleDeadlineMs, nowMs);
-  const guarded = session !== null && editorDirty;
-
-  usePreventRemove(guarded, ({ data }) => {
-    Dialog.alert(
-      gt`Discard unsaved changes?`,
-      gt`Leaving this secret discards your unsaved edits.`,
-      [
-        { text: gt`Keep editing`, style: "cancel" },
-        {
-          text: gt`Discard`,
-          style: "destructive",
-          onPress: () => navigation.dispatch(data.action),
-        },
-      ],
-      { cancelable: true },
-    );
-  });
+  const entryOpen = session !== null && selection.kind !== "none";
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the controller and clears its token when the environment view unmounts
   useEffect(() => {
@@ -275,6 +259,31 @@ function VaultEnvironmentView(props: {
     }
     applySelection(next);
   };
+
+  // Back from an open secret returns to the list. Leaving the screen would relock the vault.
+  usePreventRemove(entryOpen, ({ data }) => {
+    if (data.action.type === "GO_BACK" || data.action.type === "POP") {
+      requestSelection({ kind: "none" });
+      return;
+    }
+    if (!editorDirty) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    Dialog.alert(
+      gt`Discard unsaved changes?`,
+      gt`Leaving this secret discards your unsaved edits.`,
+      [
+        { text: gt`Keep editing`, style: "cancel" },
+        {
+          text: gt`Discard`,
+          style: "destructive",
+          onPress: () => navigation.dispatch(data.action),
+        },
+      ],
+      { cancelable: true },
+    );
+  });
 
   const requestLock = () => {
     if (session !== null && editorDirty) {
@@ -535,7 +544,7 @@ function VaultEnvironmentView(props: {
   })();
 
   return (
-    <SettingsScreen title={gt`Vault`} menus={headerMenus} guardBack={guarded}>
+    <SettingsScreen title={gt`Vault`} menus={headerMenus} guardBack={entryOpen}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"

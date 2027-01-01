@@ -253,7 +253,7 @@ function VaultEnvironmentView(props: {
   );
   const lockout = vaultLockoutCountdown(lockedUntil, nowMs);
   const idle = vaultIdleState(idleDeadlineMs, nowMs);
-  const guarded = session !== null && editorDirty;
+  const entryOpen = session !== null && selection.kind !== "none";
 
   useEffect(() => {
     controller.reopen();
@@ -287,11 +287,19 @@ function VaultEnvironmentView(props: {
     return () => clearInterval(interval);
   }, [controller, lockout.locked, session]);
 
+  // Back from an open secret returns to the list. Leaving the screen would relock the vault.
   useEffect(() => {
-    if (!guarded) return;
+    if (!entryOpen) return;
     return navigation.addListener("beforeRemove", (event) => {
       const action = event.data.action;
       const closed = Platform.OS === "ios" && action.type === "POP";
+      const toList = !closed && (action.type === "POP" || action.type === "GO_BACK");
+      if (!editorDirty) {
+        if (!toList) return;
+        event.preventDefault();
+        controller.select({ kind: "none" });
+        return;
+      }
       if (!closed) event.preventDefault();
       void showAlert(
         m(msg("Discard unsaved changes?")),
@@ -303,13 +311,14 @@ function VaultEnvironmentView(props: {
       ).then((choice) => {
         if (choice === 1) {
           setEditorDirty(false);
-          if (!closed) navigation.dispatch(action);
+          if (toList) controller.select({ kind: "none" });
+          else if (!closed) navigation.dispatch(action);
         } else if (closed) {
           navigation.push("Vault");
         }
       });
     });
-  }, [guarded, navigation, m]);
+  }, [controller, editorDirty, entryOpen, navigation, m]);
 
   const applySelection = (next: VaultSelection) => {
     setEditorDirty(false);
