@@ -42,6 +42,7 @@ import type { uninstallCommand } from "./cli/uninstall.ts";
 import type { connectCommand, statusCommand, upCommand } from "./cli/up.ts";
 import type { updateCommand } from "./cli/update.ts";
 import type { usageCommand } from "./cli/usage.ts";
+import type { vaultCommand } from "./cli/vault.ts";
 import type { workflowCommand } from "./cli/workflow.ts";
 import { isServerRunning } from "./cli/serverStop.ts";
 import { hasCloudPublicConfig } from "./cloud/hasCloudPublicConfig.ts";
@@ -134,6 +135,7 @@ type LoadedCliSubcommand =
   | typeof threadCommand
   | typeof feedbackCommand
   | typeof usageCommand
+  | typeof vaultCommand
   | typeof workflowCommand
   | typeof upCommand
   | typeof statusCommand
@@ -224,6 +226,11 @@ function makeSubcommandEntries(
       name: "browser",
       description: "Open pages in T3's browser and set it up on this host.",
       load: () => import("./cli/browser.ts").then((m) => m.browserCommand),
+    },
+    {
+      name: "vault",
+      description: "Manage the vault on this machine.",
+      load: () => import("./cli/vault.ts").then((m) => m.vaultCommand),
     },
     {
       name: "project",
