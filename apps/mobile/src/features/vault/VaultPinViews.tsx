@@ -19,7 +19,17 @@ import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 
 const RESET_PIN_COMMAND = "t3 vault reset-pin";
 
-function PinField(props: {
+function PinField({
+  accessibilityLabel,
+  placeholder,
+  value,
+  onChangeText,
+  editable = true,
+  autoFocus,
+  inputRef,
+  returnKeyType = "done",
+  onSubmitEditing,
+}: {
   readonly accessibilityLabel: string;
   readonly placeholder: string;
   readonly value: string;
@@ -32,13 +42,13 @@ function PinField(props: {
 }) {
   return (
     <AppTextInput
-      ref={props.inputRef}
-      accessibilityLabel={props.accessibilityLabel}
-      placeholder={props.placeholder}
-      value={props.value}
-      onChangeText={(value) => props.onChangeText(sanitizeVaultPinInput(value))}
-      editable={props.editable ?? true}
-      autoFocus={props.autoFocus}
+      ref={inputRef}
+      accessibilityLabel={accessibilityLabel}
+      placeholder={placeholder}
+      value={value}
+      onChangeText={(text) => onChangeText(sanitizeVaultPinInput(text))}
+      editable={editable}
+      autoFocus={autoFocus}
       secureTextEntry
       keyboardType="number-pad"
       inputMode="numeric"
@@ -49,9 +59,9 @@ function PinField(props: {
       textContentType="none"
       spellCheck={false}
       importantForAutofill="no"
-      returnKeyType={props.returnKeyType ?? "done"}
+      returnKeyType={returnKeyType}
       submitBehavior="blurAndSubmit"
-      onSubmitEditing={() => props.onSubmitEditing?.()}
+      onSubmitEditing={() => onSubmitEditing?.()}
     />
   );
 }

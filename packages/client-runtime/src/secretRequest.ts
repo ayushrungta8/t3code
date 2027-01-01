@@ -28,8 +28,7 @@ export type SecretRequestItem = Extract<
   { readonly type: "secret_request" }
 >;
 
-export const secretRequestVaultSavedLabel = (resolve: M = mSource) =>
-  resolve(msg("Saved to your vault"));
+const secretRequestVaultSavedLabel = (resolve: M = mSource) => resolve(msg("Saved to your vault"));
 export const secretRequestVaultApproveLabel = (resolve: M = mSource) => resolve(msg("Approve"));
 export const secretRequestVaultDeclineLabel = (resolve: M = mSource) => resolve(msg("Decline"));
 export const secretRequestVaultApproveDeniedLabel = (resolve: M = mSource) =>

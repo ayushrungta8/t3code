@@ -17,7 +17,7 @@ import { Label } from "../ui/label";
 
 const RESET_PIN_COMMAND = "t3 vault reset-pin";
 
-export function VaultHonestLimit() {
+function VaultHonestLimit() {
   return (
     <p className="text-muted-foreground text-xs leading-relaxed">
       <T>

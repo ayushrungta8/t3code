@@ -3,8 +3,8 @@ import type { VaultEntrySummary, VaultFailureReason } from "@t3tools/contracts/v
 
 export type VaultSearchableEntry = Pick<VaultEntrySummary, "id" | "name" | "username" | "url">;
 
-export const VAULT_TOUCH_INTERVAL_MS = 30_000;
-export const VAULT_RELOCK_WARNING_MS = 30_000;
+const VAULT_TOUCH_INTERVAL_MS = 30_000;
+const VAULT_RELOCK_WARNING_MS = 30_000;
 
 const queryTokens = (search: string): ReadonlyArray<string> =>
   search
@@ -78,7 +78,7 @@ export interface VaultLockoutCountdown {
   readonly label: string;
 }
 
-export function formatVaultCountdown(remainingMs: number): string {
+function formatVaultCountdown(remainingMs: number): string {
   const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1_000));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -185,7 +185,7 @@ export type VaultEntryFormField = keyof VaultEntryFormValues;
 export type VaultEntryFormIssue = "required" | "too_long" | "invalid_text";
 export type VaultEntryFormErrors = Partial<Record<VaultEntryFormField, VaultEntryFormIssue>>;
 
-export function normalizeVaultText(value: string): string {
+function normalizeVaultText(value: string): string {
   return value.replace(/\r\n?/g, "\n");
 }
 
