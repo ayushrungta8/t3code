@@ -10,11 +10,11 @@ import {
   secretRequestReference,
   configuredSecretSources,
   secretRequestValue,
+  secretRequestVaultApproveDeniedLabel,
   secretRequestVaultApproveLabel,
   secretRequestVaultDeclineLabel,
   secretRequestVaultFileLabel,
-  secretRequestVaultProjectLabel,
-  secretRequestVaultReplacesLabel,
+  secretRequestVaultRequestLabel,
   type SecretRequestInput,
   type SecretRequestItem,
   type SecretRequestReply,
@@ -338,6 +338,11 @@ function PendingSecretRequestForm(props: {
         </Popover>
       </div>
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
+        {item.vault !== undefined ? (
+          <p className="min-w-0 px-1 text-sm wrap-anywhere text-foreground">
+            {secretRequestVaultRequestLabel(item.vault, messages)}
+          </p>
+        ) : null}
         {reason.before !== "" || reason.link !== null ? (
           <p
             dir={textDirection(item.reason)}
@@ -430,12 +435,14 @@ function PendingVaultApprovalForm(props: {
     reportFailure: false,
     reportDefect: false,
   });
+  const canApprove = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   if (vault === undefined) return null;
 
   const send = async (reply: "approve" | "decline") => {
+    if (reply === "approve" && !canApprove) return;
     const input = secretRequestAnswerInput(item, { type: reply });
     if (input === null || inFlight.current) return;
     inFlight.current = true;
@@ -462,7 +469,7 @@ function PendingVaultApprovalForm(props: {
       className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card p-1"
       onSubmit={(event) => {
         event.preventDefault();
-        void send("approve");
+        if (canApprove) void send("approve");
       }}
       autoComplete="off"
     >
@@ -476,6 +483,16 @@ function PendingVaultApprovalForm(props: {
         </p>
       </div>
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
+        <div className="flex min-w-0 flex-col gap-1 px-1">
+          <p className="min-w-0 text-sm wrap-anywhere text-foreground">
+            {secretRequestVaultRequestLabel(vault, messages)}
+          </p>
+          {vault.file !== undefined ? (
+            <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
+              {secretRequestVaultFileLabel(vault.file, messages)}
+            </p>
+          ) : null}
+        </div>
         {reason.before !== "" || reason.link !== null ? (
           <p
             dir={textDirection(item.reason)}
@@ -488,28 +505,18 @@ function PendingVaultApprovalForm(props: {
             {reason.after}
           </p>
         ) : null}
-        <div className="flex min-w-0 flex-col gap-1 px-1 text-xs text-muted-foreground">
-          {vault.project !== undefined ? (
-            <p className="wrap-anywhere">
-              {secretRequestVaultProjectLabel(vault.project, messages)}
-            </p>
-          ) : null}
-          {vault.action === "save" && vault.file !== undefined ? (
-            <p className="font-mono wrap-anywhere">
-              {secretRequestVaultFileLabel(vault.file, messages)}
-            </p>
-          ) : null}
-          {vault.action === "save" && vault.replaces === true ? (
-            <p>{secretRequestVaultReplacesLabel(messages)}</p>
-          ) : null}
-        </div>
+        {!canApprove ? (
+          <p className="px-1 text-xs text-muted-foreground">
+            {secretRequestVaultApproveDeniedLabel(messages)}
+          </p>
+        ) : null}
         {error !== null ? (
           <p id={errorId} role="alert" className="px-1 text-xs text-destructive">
             {error}
           </p>
         ) : null}
         <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" disabled={submitting || !canApprove}>
             {secretRequestVaultApproveLabel(messages)}
           </Button>
           <Button

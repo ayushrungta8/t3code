@@ -14,6 +14,8 @@ import {
   secretRequestDisplay,
   secretRequestInputs,
   secretRequestPrivacyLabel,
+  secretRequestVaultApproveDeniedLabel,
+  secretRequestVaultRequestLabel,
   secretRequestFailureMessage,
   secretRequestLink,
   secretRequestPrivacyNote,
@@ -84,11 +86,11 @@ describe("vault secret requests", () => {
   const base = { id: "item", threadId: "thread", label: "API key", reason: "Needs it." };
   const approval = {
     ...base,
-    vault: { action: "use", name: "API key", project: "project-1", input: false },
+    vault: { action: "use", name: "API key", project: "Acme App", input: false },
   } as const;
   const saveInput = {
     ...base,
-    vault: { action: "save", name: "API key", project: "project-1", input: true },
+    vault: { action: "save", name: "API key", project: "Acme App", input: true },
   } as const;
 
   it("answers approval cards only with approve or decline, and save cards with save", () => {
@@ -108,6 +110,26 @@ describe("vault secret requests", () => {
         ?.answer,
     ).toEqual({ type: "save", secret: "FAKE" });
     expect(secretRequestAnswerInput(base as never, { type: "approve" })).toBe(null);
+  });
+
+  it("states what each vault card asks, using the project title", () => {
+    expect(secretRequestVaultRequestLabel(approval.vault)).toBe(
+      "Use “API key” from your vault once in Acme App",
+    );
+    expect(secretRequestVaultRequestLabel(saveInput.vault)).toBe(
+      "Save “API key” to your vault for Acme App",
+    );
+    expect(
+      secretRequestVaultRequestLabel({
+        action: "save",
+        name: "API key",
+        project: "Acme App",
+        replaces: true,
+      }),
+    ).toBe("Replace “API key” in your vault");
+    expect(secretRequestVaultApproveDeniedLabel()).toBe(
+      "Approving this needs permission to manage providers.",
+    );
   });
 
   it("uses vault wording for privacy and outcomes", () => {

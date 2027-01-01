@@ -9,11 +9,11 @@ import {
   secretRequestReference,
   configuredSecretSources,
   secretRequestValue,
+  secretRequestVaultApproveDeniedLabel,
   secretRequestVaultApproveLabel,
   secretRequestVaultDeclineLabel,
   secretRequestVaultFileLabel,
-  secretRequestVaultProjectLabel,
-  secretRequestVaultReplacesLabel,
+  secretRequestVaultRequestLabel,
   type SecretRequestItem,
   type SecretRequestReply,
   type SecretRequestSource,
@@ -125,12 +125,14 @@ function PendingVaultApprovalForm(props: {
     reportFailure: false,
     reportDefect: false,
   });
+  const canApprove = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   if (vault === undefined) return null;
 
   const send = async (reply: "approve" | "decline") => {
+    if (reply === "approve" && !canApprove) return;
     const input = secretRequestAnswerInput(item, { type: reply });
     if (input === null || inFlight.current) return;
     inFlight.current = true;
@@ -156,6 +158,18 @@ function PendingVaultApprovalForm(props: {
         >
           {withTextDirectionMark(item.label)}
         </Text>
+        <Text
+          className="font-sans text-sm text-foreground"
+          selectable
+          style={{ writingDirection: textDirection(item.label) }}
+        >
+          {secretRequestVaultRequestLabel(vault, m)}
+        </Text>
+        {vault.file !== undefined ? (
+          <Text className="font-mono text-xs text-foreground-muted" selectable>
+            {secretRequestVaultFileLabel(vault.file, m)}
+          </Text>
+        ) : null}
         {item.reason.trim() ? (
           <Text
             className="font-sans text-sm leading-5 text-foreground-muted"
@@ -166,23 +180,11 @@ function PendingVaultApprovalForm(props: {
           </Text>
         ) : null}
       </View>
-      <View className="gap-1">
-        {vault.project !== undefined ? (
-          <Text className="font-sans text-sm text-foreground-muted">
-            {secretRequestVaultProjectLabel(vault.project, m)}
-          </Text>
-        ) : null}
-        {vault.action === "save" && vault.file !== undefined ? (
-          <Text className="font-mono text-xs text-foreground-muted" selectable>
-            {secretRequestVaultFileLabel(vault.file, m)}
-          </Text>
-        ) : null}
-        {vault.action === "save" && vault.replaces === true ? (
-          <Text className="font-sans text-sm text-foreground-muted">
-            {secretRequestVaultReplacesLabel(m)}
-          </Text>
-        ) : null}
-      </View>
+      {!canApprove ? (
+        <Text className="font-sans text-xs text-foreground-muted">
+          {secretRequestVaultApproveDeniedLabel(m)}
+        </Text>
+      ) : null}
       {error !== null ? (
         <Text
           accessibilityRole="alert"
@@ -196,7 +198,7 @@ function PendingVaultApprovalForm(props: {
         label={secretRequestVaultApproveLabel(m)}
         tone="primary"
         fullWidth
-        disabled={submitting}
+        disabled={submitting || !canApprove}
         onPress={() => void send("approve")}
       />
       <Button
@@ -321,6 +323,15 @@ function PendingSecretRequestForm(props: {
         >
           {withTextDirectionMark(item.label)}
         </Text>
+        {item.vault !== undefined ? (
+          <Text
+            className="font-sans text-sm text-foreground"
+            selectable
+            style={{ writingDirection: textDirection(item.label) }}
+          >
+            {secretRequestVaultRequestLabel(item.vault, m)}
+          </Text>
+        ) : null}
         {item.reason.trim() ? (
           <Text
             className="font-sans text-sm leading-5 text-foreground-muted"

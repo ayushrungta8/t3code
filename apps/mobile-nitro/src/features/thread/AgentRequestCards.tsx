@@ -18,11 +18,11 @@ import {
   secretRequestPrivacyLabel,
   secretRequestPrivacyNote,
   secretRequestReference,
+  secretRequestVaultApproveDeniedLabel,
   secretRequestVaultApproveLabel,
   secretRequestVaultDeclineLabel,
   secretRequestVaultFileLabel,
-  secretRequestVaultProjectLabel,
-  secretRequestVaultReplacesLabel,
+  secretRequestVaultRequestLabel,
   configuredSecretSources,
   type SecretRequestItem,
   type SecretRequestReply,
@@ -206,12 +206,14 @@ function PendingVaultApproval(props: {
   const m = useMessages();
   const { item } = props;
   const vault = item.vault;
+  const canApprove = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   if (vault === undefined) return null;
 
   const send = async (reply: "approve" | "decline") => {
+    if (reply === "approve" && !canApprove) return;
     const input = secretRequestAnswerInput(item, { type: reply });
     if (input === null || inFlight.current) return;
     inFlight.current = true;
@@ -232,26 +234,29 @@ function PendingVaultApproval(props: {
 
   return (
     <Card>
-      <RequestTitle title={item.label} detail={item.reason} singleLine />
-      <View layout={{ gap: 6 }}>
-        {vault.project !== undefined ? (
-          <RequestNote>{secretRequestVaultProjectLabel(vault.project, m)}</RequestNote>
-        ) : null}
-        {vault.action === "save" && vault.file !== undefined ? (
+      <RequestTitle title={item.label} singleLine />
+      <View layout={{ gap: 4 }}>
+        <Text fontSize={14} lineHeight={20} color={theme.foreground}>
+          {secretRequestVaultRequestLabel(vault, m)}
+        </Text>
+        {vault.file !== undefined ? (
           <Text fontSize={12} color={theme.muted}>
             {secretRequestVaultFileLabel(vault.file, m)}
           </Text>
         ) : null}
-        {vault.action === "save" && vault.replaces === true ? (
-          <RequestNote>{secretRequestVaultReplacesLabel(m)}</RequestNote>
+        {item.reason.trim() ? (
+          <Text fontSize={14} lineHeight={20} color={theme.muted}>
+            {withTextDirectionMark(item.reason)}
+          </Text>
         ) : null}
       </View>
+      {!canApprove ? <RequestNote>{secretRequestVaultApproveDeniedLabel(m)}</RequestNote> : null}
       <RequestError message={error} />
       <Button
         label={secretRequestVaultApproveLabel(m)}
         tone="primary"
         fullWidth
-        disabled={submitting}
+        disabled={submitting || !canApprove}
         onPress={() => void send("approve")}
       />
       <Button
@@ -401,7 +406,28 @@ function PendingSecretRequest(props: {
 
   return (
     <Card>
-      <RequestTitle title={item.label} detail={item.reason} singleLine />
+      <RequestTitle
+        title={item.label}
+        detail={item.vault === undefined ? item.reason : undefined}
+        singleLine
+      />
+      {item.vault !== undefined ? (
+        <View layout={{ gap: 4 }}>
+          <Text fontSize={14} lineHeight={20} color={theme.foreground}>
+            {secretRequestVaultRequestLabel(item.vault, m)}
+          </Text>
+          {item.vault.file !== undefined ? (
+            <Text fontSize={12} color={theme.muted}>
+              {secretRequestVaultFileLabel(item.vault.file, m)}
+            </Text>
+          ) : null}
+          {item.reason.trim() ? (
+            <Text fontSize={14} lineHeight={20} color={theme.muted}>
+              {withTextDirectionMark(item.reason)}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {link !== null ? (
         <View layout={{ gap: 6 }}>
           <Button

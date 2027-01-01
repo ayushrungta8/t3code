@@ -32,10 +32,22 @@ export const secretRequestVaultSavedLabel = (resolve: M = mSource) =>
   resolve(msg("Saved to your vault"));
 export const secretRequestVaultApproveLabel = (resolve: M = mSource) => resolve(msg("Approve"));
 export const secretRequestVaultDeclineLabel = (resolve: M = mSource) => resolve(msg("Decline"));
-export const secretRequestVaultReplacesLabel = (resolve: M = mSource) =>
-  resolve(msg("Replaces the saved entry"));
-export const secretRequestVaultProjectLabel = (project: string, resolve: M = mSource) =>
-  resolve(msg`Project ${{ project }}`);
+export const secretRequestVaultApproveDeniedLabel = (resolve: M = mSource) =>
+  resolve(msg("Approving this needs permission to manage providers."));
+export const secretRequestVaultRequestLabel = (
+  vault: Required<Pick<NonNullable<SecretRequestItem["vault"]>, "action" | "name" | "project">> &
+    Pick<NonNullable<SecretRequestItem["vault"]>, "replaces">,
+  resolve: M = mSource,
+) =>
+  vault.action === "use"
+    ? resolve(
+        msg`Use “${{ name: vault.name }}” from your vault once in ${{ project: vault.project }}`,
+      )
+    : vault.replaces === true
+      ? resolve(msg`Replace “${{ name: vault.name }}” in your vault`)
+      : resolve(
+          msg`Save “${{ name: vault.name }}” to your vault for ${{ project: vault.project }}`,
+        );
 export const secretRequestVaultFileLabel = (file: string, resolve: M = mSource) =>
   resolve(msg`File ${{ file }}`);
 
