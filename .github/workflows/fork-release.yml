@@ -16,6 +16,67 @@ permissions:
   contents: read
 
 jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Verify source and version
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-fork\.[1-9][0-9]*$ ]]
+          # The public T3 Connect identifiers that official builds also embed.
+          grep -E '^T3CODE_(CLERK_PUBLISHABLE_KEY|CLERK_JWT_TEMPLATE|CLERK_CLI_OAUTH_CLIENT_ID|RELAY_URL)=' .env.example > "$RUNNER_TEMP/connect.env"
+          test "$(wc -l < "$RUNNER_TEMP/connect.env")" = 4
+          cat "$RUNNER_TEMP/connect.env" >> "$GITHUB_ENV"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          run-install: false
+      - run: sudo apt-get update && sudo apt-get install -y patchelf libsecret-1-dev pkg-config
+      - run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - name: Build resource monitor
+        run: |
+          rustup target add x86_64-unknown-linux-gnu
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
+          install -D native/resource-monitor/target/x86_64-unknown-linux-gnu/release/t3-resource-monitor "$RUNNER_TEMP/cli-resource-monitor/linux-x64/t3-resource-monitor"
+      - name: Build and smoke-test the Linux server archive
+        env:
+          VERSION: ${{ inputs.release_version }}
+          T3CODE_TELEMETRY_CHANNEL: dev
+          NODE_OPTIONS: --max-old-space-size=6144
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/update-release-package-versions.ts "$VERSION"
+          vp run build:desktop:bundle
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+          node apps/server/scripts/cli.ts build-exe --verbose
+          node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" --output-dir release-cli
+          archive="release-cli/t3-$VERSION-linux-x64.tar.gz"
+          test -f "$archive"
+          node scripts/smoke-cli-archive.ts --archive "$archive" --expect-version "$VERSION"
+          cd release-cli
+          sha256sum "t3-$VERSION-linux-x64.tar.gz" > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: t3code-server-${{ inputs.release_version }}-${{ inputs.source_sha }}
+          path: |
+            release-cli/*.tar.gz
+            release-cli/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -41,7 +102,7 @@ jobs:
       - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
       - run: vp install --filter=@t3tools/mobile... --filter=@t3tools/scripts...
       - name: Prepare Android credentials
         env:
@@ -67,10 +128,10 @@ jobs:
         working-directory: apps/mobile
         env:
           APP_VARIANT: preview
-          EXPO_NO_GIT_STATUS: '1'
+          EXPO_NO_GIT_STATUS: "1"
           NODE_OPTIONS: --max-old-space-size=4096
           ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
-          T3CODE_MOBILE_UPDATES_ENABLED: '0'
+          T3CODE_MOBILE_UPDATES_ENABLED: "0"
           T3CODE_ANDROID_GOOGLE_SERVICES_FILE: ${{ runner.temp }}/t3-android-secrets/google-services.json
           T3CODE_RELAY_URL: ${{ secrets.T3_ANDROID_RELAY_URL }}
           T3CODE_CLERK_JWT_TEMPLATE: ${{ secrets.T3_ANDROID_CLERK_JWT_TEMPLATE }}
@@ -185,7 +246,7 @@ jobs:
           T3CODE_DESKTOP_VERSION: ${{ inputs.release_version }}
           T3CODE_DESKTOP_OUTPUT_DIR: ${{ runner.temp }}/desktop-release
           T3CODE_DESKTOP_UPDATE_REPOSITORY: ayushrungta8/t3code
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
           NODE_OPTIONS: --max-old-space-size=4096
         shell: bash
         run: |
