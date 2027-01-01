@@ -3734,22 +3734,28 @@ index c9b2da4d758a340dc79f65dce072599e1d92e8fa..4a6f255d174fdac89523b4421ecbbdad
  import android.text.InputType
  import android.view.Gravity
  import android.view.inputmethod.InputMethodManager
-@@ -67,6 +66,14 @@ private constructor(
+@@ -67,6 +66,20 @@ private constructor(
        contentSizeChanged()
      }
  
 +  // Without a capitals flag Android never capitalizes, so only suggestions need turning off.
++  // SwiftKey ignores the flag for that and autocorrects anyway; it respects a visible password.
 +  override var verbatim: Boolean
 +    get() = (editor.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
 +    set(value) {
 +      if (value == verbatim) return
-+      editor.inputType = editor.inputType xor InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
++      val typeface = editor.typeface
++      editor.inputType =
++        editor.inputType xor
++          (InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
++      // Android switches a visible password to monospace.
++      editor.typeface = typeface
 +    }
 +
    override val isFocused: Boolean
      get() = editor.hasFocus()
  
-@@ -162,7 +169,6 @@ private constructor(
+@@ -162,7 +175,6 @@ private constructor(
    companion object : HybridTextInputSpec.Companion {
      fun create(multiline: Boolean): HybridTextInput {
        val editor = NativeTextInputView(AndroidHost.context)
