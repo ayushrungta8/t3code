@@ -187,6 +187,10 @@ export function TodoRow({
             aria-label={gt`Edit to-do`}
             disabled={pending}
             onBlur={handleBlur}
+            onFocus={(event) => {
+              const end = event.currentTarget.value.length;
+              event.currentTarget.setSelectionRange(end, end);
+            }}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
@@ -205,7 +209,7 @@ export function TodoRow({
         ) : item.done ? (
           <span
             dir={textDirection(item.text)}
-            className="min-w-0 whitespace-pre-wrap break-words text-muted-foreground line-through"
+            className="min-w-0 whitespace-pre-wrap break-words text-muted-foreground text-sm line-through"
           >
             {item.text}
           </span>
@@ -214,12 +218,15 @@ export function TodoRow({
             type="button"
             dir={textDirection(item.text)}
             onClick={beginEdit}
-            className="min-w-0 cursor-text rounded-sm text-left break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="min-w-0 cursor-text rounded-sm text-left text-sm break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {item.text}
           </button>
         ) : (
-          <span dir={textDirection(item.text)} className="min-w-0 break-words whitespace-pre-wrap">
+          <span
+            dir={textDirection(item.text)}
+            className="min-w-0 break-words text-sm whitespace-pre-wrap"
+          >
             {item.text}
           </span>
         )}
