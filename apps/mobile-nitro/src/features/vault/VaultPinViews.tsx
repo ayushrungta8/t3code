@@ -291,6 +291,9 @@ export function VaultUnlockView(props: {
           )}`,
         )
       : shownError;
+  const problem = lockout.locked
+    ? m(msg`Too many wrong PINs. Try again in ${{ time: lockout.label }}.`)
+    : attemptsMessage;
 
   return (
     <View layout={{ gap: 16 }}>
@@ -302,13 +305,14 @@ export function VaultUnlockView(props: {
       >
         {m(msg("Unlock vault"))}
       </Text>
+      {/* The error replaces the hint: its own line would move the keypad between taps. */}
       <Text
         fontSize={15}
-        color={theme.secondary}
+        color={problem === null ? theme.secondary : theme.danger}
         numberOfLines={0}
         layout={{ paddingLeft: 4, paddingRight: 4 }}
       >
-        {m(msg("Enter your vault PIN to view and manage secrets."))}
+        {problem ?? m(msg("Enter your vault PIN to view and manage secrets."))}
       </Text>
       <GroupedSection>
         <PinDots
@@ -320,15 +324,6 @@ export function VaultUnlockView(props: {
           onPress={() => undefined}
         />
       </GroupedSection>
-      {lockout.locked ? (
-        <Text fontSize={14} color={theme.danger} numberOfLines={0} layout={{ paddingLeft: 4 }}>
-          {m(msg`Too many wrong PINs. Try again in ${{ time: lockout.label }}.`)}
-        </Text>
-      ) : attemptsMessage !== null ? (
-        <Text fontSize={14} color={theme.danger} numberOfLines={0} layout={{ paddingLeft: 4 }}>
-          {attemptsMessage}
-        </Text>
-      ) : null}
       <PinKeypad
         disabled={props.pending || lockout.locked}
         onDigit={(digit) => {

@@ -276,25 +276,37 @@ export function VaultEntryEditor(props: {
           }}
         />
         {nameError === null ? null : <Note tone="danger">{nameError}</Note>}
-        {isMultiline ? (
-          <>
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingLeft: 18,
+            paddingRight: 8,
+          }}
+        >
+          <Text fontSize={17} color={theme.foreground}>
+            {m(msg("Secret"))}
+          </Text>
+          {isMultilineVaultSecret(secret) ? null : (
             <Pressable
-              disabled={disabled || (isMultilineVaultSecret(secret) && multilineMode)}
-              onPress={() => {
-                if (isMultilineVaultSecret(secret)) return;
-                setMultilineMode((value) => !value);
-              }}
+              disabled={disabled}
+              onPress={() => setMultilineMode((value) => !value)}
               layout={{
                 minHeight: 44,
                 justifyContent: "center",
-                paddingLeft: 18,
-                paddingRight: 18,
+                paddingLeft: 10,
+                paddingRight: 10,
               }}
             >
               <Text fontSize={15} fontWeight="medium" color={theme.primaryText}>
-                {m(msg("Single line"))}
+                {isMultiline ? m(msg("Single line")) : m(msg("Multi-line"))}
               </Text>
             </Pressable>
+          )}
+        </View>
+        {isMultiline ? (
+          <>
             {!secretVisible ? (
               <View
                 layout={{
@@ -393,20 +405,6 @@ export function VaultEntryEditor(props: {
           </>
         ) : (
           <>
-            <Pressable
-              disabled={disabled}
-              onPress={() => setMultilineMode(true)}
-              layout={{
-                minHeight: 44,
-                justifyContent: "center",
-                paddingLeft: 18,
-                paddingRight: 18,
-              }}
-            >
-              <Text fontSize={15} fontWeight="medium" color={theme.primaryText}>
-                {m(msg("Multi-line"))}
-              </Text>
-            </Pressable>
             {hasExistingSecret ? (
               <>
                 <View
@@ -420,8 +418,13 @@ export function VaultEntryEditor(props: {
                     paddingBottom: 6,
                   }}
                 >
-                  <Text fontSize={15} color={theme.muted} numberOfLines={1} layout={{ flex: 1 }}>
-                    {secretVisible ? secret : "•".repeat(12)}
+                  <Text
+                    fontSize={15}
+                    color={secretVisible ? theme.foreground : theme.muted}
+                    numberOfLines={secretVisible ? 0 : 1}
+                    layout={{ flex: 1 }}
+                  >
+                    {secretVisible ? baseline.secret : "•".repeat(12)}
                   </Text>
                   <Pressable
                     disabled={disabled}
@@ -445,8 +448,7 @@ export function VaultEntryEditor(props: {
                     label={
                       copiedField === "secret" ? m(msg("Secret copied")) : m(msg("Copy secret"))
                     }
-                    disabled={secret.length === 0}
-                    onPress={() => copy("secret", secret)}
+                    onPress={() => copy("secret", baseline.secret)}
                   />
                 </View>
               </>
@@ -465,20 +467,26 @@ export function VaultEntryEditor(props: {
               <View layout={{ flex: 1 }}>
                 <SecureTextField
                   key={`secret-${secretRevision}`}
-                  placeholder={m(msg("Secret value"))}
+                  placeholder={
+                    hasExistingSecret
+                      ? m(msg("Saved. Type to replace it."))
+                      : m(msg("Secret value"))
+                  }
                   editable={!disabled}
                   onChangeText={(text) => {
-                    setSecret(text);
+                    setSecret(text.length === 0 ? baseline.secret : text);
                     if (serverError !== null) setServerError(null);
                   }}
                 />
               </View>
-              <CopyIconButton
-                copied={copiedField === "secret"}
-                label={copiedField === "secret" ? m(msg("Secret copied")) : m(msg("Copy secret"))}
-                disabled={secret.length === 0}
-                onPress={() => copy("secret", secret)}
-              />
+              {hasExistingSecret ? null : (
+                <CopyIconButton
+                  copied={copiedField === "secret"}
+                  label={copiedField === "secret" ? m(msg("Secret copied")) : m(msg("Copy secret"))}
+                  disabled={secret.length === 0}
+                  onPress={() => copy("secret", secret)}
+                />
+              )}
             </View>
           </>
         )}
